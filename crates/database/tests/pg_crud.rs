@@ -70,3 +70,46 @@ async fn node_linked_to_two_sources_one_node_two_relations() {
     assert_eq!(node_cnt, 1, "exactly one node row");
     assert_eq!(rel, 2, "exactly two node_sources rows");
 }
+
+/// Regression: `NodeRepository::list()` and `get()` must map EVERY `NodeRow` field.
+///
+/// `COLS` had drifted from `NodeRow` — it was missing `membership` and `orphaned_at`
+/// (added by migration 0003), so both methods failed at runtime with
+/// "no column found for name: membership". That broke `GET /nodes` and `GET /nodes/{id}`
+/// while every workspace test still passed, because nothing exercised these two methods.
+/// The real CI subscription loop is what surfaced it.
+#[tokio::test]
+async fn node_list_and_get_map_all_row_fields() {
+    let Some(pool) = setup().await else {
+        eprintln!("skip: DATABASE_URL not set");
+        return;
+    };
+    let repo = NodeRepository { pool: pool.clone() };
+    let hash = format!("{}", Uuid::new_v4().simple());
+    let (id, _new) = repo
+        .upsert_by_hash(&hash, 1, "trojan", "ci-cols.example", 443)
+        .await
+        .expect("upsert_by_hash");
+
+    // get(): must decode membership/orphaned_at, not fail with a missing column.
+    let got = repo
+        .get(id)
+        .await
+        .expect("node get must not fail")
+        .expect("row exists");
+    assert_eq!(got.id, id);
+    assert_eq!(got.membership, "Linked", "migration 0003 default");
+    assert!(got.orphaned_at.is_none());
+
+    // list(): same mapping, and our row must be present.
+    let rows = repo.list().await.expect("node list must not fail");
+    let mine = rows.iter().find(|r| r.id == id).expect("new node in list");
+    assert_eq!(mine.server, "ci-cols.example");
+    assert_eq!(mine.membership, "Linked");
+
+    sqlx::query("DELETE FROM nodes WHERE id=$1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .ok();
+}

@@ -5,8 +5,13 @@ use uuid::Uuid;
 
 use crate::models::NodeRow;
 
+/// Columns must cover EVERY field of `NodeRow`. `membership`/`orphaned_at` were added by
+/// migration 0003; leaving them out of this list made `list()`/`get()` fail at runtime with
+/// "no column found for name: membership", which broke `GET /nodes` and `GET /nodes/{id}`
+/// while every workspace test still passed (nothing covered these two methods).
 const COLS: &str =
-    "id, identity_hash, fingerprint_version, protocol, server, port, first_seen_at, last_seen_at";
+    "id, identity_hash, fingerprint_version, protocol, server, port, first_seen_at, last_seen_at, \
+     membership, orphaned_at";
 
 #[derive(Debug, Clone)]
 pub struct NodeRepository {
