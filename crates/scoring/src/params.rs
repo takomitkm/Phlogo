@@ -21,7 +21,10 @@ async fn cfg_raw(pool: &PgPool, key: &str) -> Option<String> {
 
 /// Read a ratio: `0.7` → 0.7, `70` → 0.7 (percent compatibility). Unparsable → fallback.
 async fn cfg_ratio(pool: &PgPool, key: &str, fallback: f64) -> f64 {
-    match cfg_raw(pool, key).await.and_then(|s| s.trim().parse::<f64>().ok()) {
+    match cfg_raw(pool, key)
+        .await
+        .and_then(|s| s.trim().parse::<f64>().ok())
+    {
         Some(v) if v.is_finite() && v >= 0.0 => {
             if v >= 2.0 {
                 v / 100.0

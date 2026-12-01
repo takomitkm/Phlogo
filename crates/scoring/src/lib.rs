@@ -12,12 +12,10 @@ pub mod params;
 pub mod persist;
 
 pub use engine::{
-    compute_score, clamp01, DeepCheck, ScoreComponents, ScoreParams, ScoreResult, ScoreStatus,
+    clamp01, compute_score, DeepCheck, ScoreComponents, ScoreParams, ScoreResult, ScoreStatus,
 };
 pub use params::{load_params, min_samples};
-pub use persist::{
-    compute_and_update_tag_scores, recent_deep_checks, TagScoreInput, VERSION,
-};
+pub use persist::{compute_and_update_tag_scores, recent_deep_checks, TagScoreInput, VERSION};
 
 #[cfg(test)]
 mod p4_tests;

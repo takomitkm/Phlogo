@@ -100,10 +100,12 @@ impl Config {
             self.server.verbose = matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes");
         }
         if let Ok(v) = var("PHLOGO_SERVER_PROXY_PROTOCOL") {
-            self.server.proxy_protocol = matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes");
+            self.server.proxy_protocol =
+                matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes");
         }
         if let Ok(v) = var("PHLOGO_SERVER_EXPECT_PROXY") {
-            self.server.expect_proxy = matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes");
+            self.server.expect_proxy =
+                matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes");
         }
         if let Ok(v) = var("PHLOGO_DATABASE_TYPE") {
             self.database.db_type = v;

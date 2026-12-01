@@ -123,9 +123,8 @@ async fn load_nodes(
         Some(ast) => filter::to_search_sql(ast),
         None => ("TRUE".to_string(), Vec::new()),
     };
-    let sql = format!(
-        "SELECT * FROM {NODE_VIEW_SQL} v WHERE {where_clause} ORDER BY v.identity_hash"
-    );
+    let sql =
+        format!("SELECT * FROM {NODE_VIEW_SQL} v WHERE {where_clause} ORDER BY v.identity_hash");
     let mut q = sqlx::query_as::<_, NodeRow>(&sql);
     for p in &params {
         q = match p {
@@ -262,7 +261,10 @@ pub struct PreviewReq {
 
 /// POST /api/v1/filter/preview — dry-run an AST, capped at 100 rows (upstream parity).
 pub async fn preview(State(st): State<AppState>, Json(req): Json<PreviewReq>) -> Response {
-    let cap = req.limit.unwrap_or(MAX_PREVIEW as i64).clamp(1, MAX_PREVIEW as i64) as usize;
+    let cap = req
+        .limit
+        .unwrap_or(MAX_PREVIEW as i64)
+        .clamp(1, MAX_PREVIEW as i64) as usize;
     match req.target.as_str() {
         "node" => {
             let ast = match parse_filter(&req.filter, filter::FIELD_WHITELIST) {

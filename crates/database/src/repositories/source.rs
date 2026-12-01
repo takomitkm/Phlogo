@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::models::SourceRow;
 
-const COLS: &str = r#"id, "type", identifier, info, content, status, ignore_dead, fetch_policy, created_at, updated_at"#;
+const COLS: &str = r#"id, "type", identifier, info, content, status, ignore_dead, fetch_policy, interval_minutes, last_fetched_at, created_at, updated_at"#;
 
 #[derive(Debug, Clone)]
 pub struct SourceRepository {
@@ -82,6 +82,9 @@ impl SourceRepository {
     }
 
     /// Partial update (PATCH): only provided fields change.
+    ///
+    /// `interval_minutes`: `None` = leave unchanged; `Some(0)` = clear the per-source
+    /// override (fall back to the global cadence); `Some(n>0)` = set it.
     pub async fn update(
         &self,
         id: Uuid,
@@ -89,6 +92,7 @@ impl SourceRepository {
         identifier: Option<&str>,
         info: Option<&str>,
         content: Option<&str>,
+        interval_minutes: Option<i32>,
     ) -> anyhow::Result<Option<SourceRow>> {
         let sql = format!(
             r#"UPDATE sources SET
@@ -96,6 +100,10 @@ impl SourceRepository {
                  identifier = COALESCE($3, identifier),
                  info = COALESCE($4, info),
                  content = COALESCE($5, content),
+                 interval_minutes = CASE
+                     WHEN $6::int IS NULL THEN interval_minutes
+                     WHEN $6::int <= 0 THEN NULL
+                     ELSE $6::int END,
                  updated_at = now()
                WHERE id=$1
                RETURNING {COLS}"#
@@ -106,6 +114,7 @@ impl SourceRepository {
             .bind(identifier)
             .bind(info)
             .bind(content)
+            .bind(interval_minutes)
             .fetch_optional(&self.pool)
             .await?)
     }

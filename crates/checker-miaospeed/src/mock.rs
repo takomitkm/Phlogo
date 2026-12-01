@@ -70,8 +70,7 @@ async fn serve(stream: TcpStream, token: String, results: Vec<MockResult>) {
         };
         if !verify(&req, &token) {
             tx.send(Message::Text(
-                json!({"Error": "cannot verify the request, please check your token"})
-                    .to_string(),
+                json!({"Error": "cannot verify the request, please check your token"}).to_string(),
             ))
             .await
             .ok();
@@ -82,7 +81,7 @@ async fn serve(stream: TcpStream, token: String, results: Vec<MockResult>) {
         tx.send(Message::Text(
             json!({"ID": task_id, "MiaoSpeedVersion": "4.7.9", "Error": "", "Result": null,
                    "Progress": {"Index": 0, "Record": null, "Queuing": results.len()}})
-                .to_string(),
+            .to_string(),
         ))
         .await
         .ok();
@@ -111,7 +110,7 @@ async fn serve(stream: TcpStream, token: String, results: Vec<MockResult>) {
         tx.send(Message::Text(
             json!({"ID": task_id, "MiaoSpeedVersion": "4.7.9", "Error": "",
                    "Result": {"Request": req, "Results": slots}, "Progress": null})
-                .to_string(),
+            .to_string(),
         ))
         .await
         .ok();

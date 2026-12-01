@@ -37,8 +37,7 @@ pub async fn metrics(State(st): State<AppState>) -> Response {
         sqlx::query_scalar(sql).fetch_one(pool).await.ok()
     }
     let nodes = scalar(pool, "SELECT count(*) FROM nodes").await;
-    let nodes_linked =
-        scalar(pool, "SELECT count(*) FROM nodes WHERE membership='Linked'").await;
+    let nodes_linked = scalar(pool, "SELECT count(*) FROM nodes WHERE membership='Linked'").await;
     let sources = scalar(pool, "SELECT count(*) FROM sources").await;
     let runs = scalar(pool, "SELECT count(*) FROM check_runs").await;
 
@@ -47,7 +46,10 @@ pub async fn metrics(State(st): State<AppState>) -> Response {
     body.push_str(&format!("nodes_total {}\n", nodes.unwrap_or(0)));
     body.push_str("# HELP nodes_linked_total Linked nodes.\n");
     body.push_str("# TYPE nodes_linked_total gauge\n");
-    body.push_str(&format!("nodes_linked_total {}\n", nodes_linked.unwrap_or(0)));
+    body.push_str(&format!(
+        "nodes_linked_total {}\n",
+        nodes_linked.unwrap_or(0)
+    ));
     body.push_str("# HELP sources_total Total sources.\n");
     body.push_str("# TYPE sources_total gauge\n");
     body.push_str(&format!("sources_total {}\n", sources.unwrap_or(0)));

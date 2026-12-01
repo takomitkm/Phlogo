@@ -2,12 +2,15 @@
 //! + the fetch closed loop (P2) and periodic scheduling entry points.
 pub mod check_job;
 pub mod fetch_job;
+pub mod fetch_loop;
+pub mod fingerprint_v2;
 
 pub use check_job::{
     aligned_period_label, claim_for_exec, claim_for_push, enqueue_scheduled, handle_check,
     jobs_storage, load_check_schedule_config, mark_enqueued_for_test, next_boundary_after,
-    record_check_run, run_check_once, schedule_id_for_label, scheduled_run_id, trigger_check_batch,
-    CheckJob, CheckScheduleConfig, Claim, APALIS_KEEP_ALIVE_SECS, APALIS_ORPHAN_REENQUEUE_SECS,
+    record_check_run, request_fingerprint, run_check_once, schedule_id_for_label, scheduled_run_id,
+    trigger_check_batch, trigger_check_batch_checked, CheckJob, CheckScheduleConfig, Claim,
+    RequestConflictError, APALIS_KEEP_ALIVE_SECS, APALIS_ORPHAN_REENQUEUE_SECS,
     CHECK_RUN_TIMEOUT_SECS, DELIVERY_LEASE_SECS, EXEC_LEASE_SECS,
 };
 pub use fetch_job::{

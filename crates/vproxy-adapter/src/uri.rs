@@ -546,6 +546,18 @@ fn parse_user_pass(protocol: &str, rest: &str, ctx: &SourceContext) -> Option<No
 pub fn parse_uri_list(text: &str, ctx: &SourceContext) -> Vec<NormalizedNode> {
     text.lines()
         .filter_map(|line| parse_uri_line(line, ctx))
+        .map(|mut n| {
+            // P1: connection-affecting params (cipher/flow/obfs/...) must feed the
+            // identity hash. All URI parsers fill the Clash-shaped `raw_config_reference`,
+            // so extract from there; from_clash/from_singbox do it at construction time.
+            if n.network_options.is_none() {
+                if let Ok(obj) = serde_json::from_str::<serde_json::Value>(&n.raw_config_reference)
+                {
+                    n.network_options = crate::connection::connection_options(&n.protocol, &obj);
+                }
+            }
+            n
+        })
         .collect()
 }
 

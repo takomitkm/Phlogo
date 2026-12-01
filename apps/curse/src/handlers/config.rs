@@ -60,10 +60,7 @@ pub struct ConfigUpdateReq {
     pub values: HashMap<String, String>,
 }
 
-pub async fn put_config(
-    State(st): State<AppState>,
-    Json(req): Json<ConfigUpdateReq>,
-) -> Response {
+pub async fn put_config(State(st): State<AppState>, Json(req): Json<ConfigUpdateReq>) -> Response {
     let pool = st.pool();
     let mut tx = match pool.begin().await {
         Ok(t) => t,

@@ -75,14 +75,22 @@ async fn insert_node(pool: &PgPool, server: &str, secret: &str) {
 }
 
 async fn insert_profile_and_token(pool: &PgPool, filter_ast: &str) -> String {
+    insert_profile_and_token_named(pool, "m1b-test", filter_ast).await
+}
+
+/// Same, but with a caller-chosen profile name. Tests that run in parallel must not
+/// share a name: the cleanup statements delete by name and would drop a sibling's
+/// profile (and, by cascade, its token) mid-run.
+async fn insert_profile_and_token_named(pool: &PgPool, name: &str, filter_ast: &str) -> String {
     let profile_id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO subscription_profiles \
          (id,name,filter_ast,region,health,min_score,limit_count,order_strategy,preset,\
           output_format,naming_rule,enabled,version) \
-         VALUES ($1,'m1b-test',$2::jsonb,NULL,'alive',0,200,'score_desc','all','yaml',NULL,true,1)",
+         VALUES ($1,$2,$3::jsonb,NULL,'alive',0,200,'score_desc','all','yaml',NULL,true,1)",
     )
     .bind(profile_id)
+    .bind(name)
     .bind(filter_ast)
     .execute(pool)
     .await
@@ -105,7 +113,14 @@ async fn insert_profile_and_token(pool: &PgPool, filter_ast: &str) -> String {
 async fn spawn() -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = curse::router::build(Config::default());
+    // Point the server at the test's DB. Config::default() hard-codes a DSN that only
+    // matches the dev database; on a fresh DB (CI) the server would otherwise read an
+    // empty database and the render finds no nodes.
+    let mut cfg = Config::default();
+    if let Ok(dsn) = std::env::var("DATABASE_URL") {
+        cfg.database.dsn = dsn;
+    }
+    let app = curse::router::build(cfg);
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,
@@ -159,6 +174,81 @@ async fn get_raw(addr: SocketAddr, path: &str) -> (u16, String) {
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     (status, text.to_lowercase())
+}
+
+/// Admin JWT for the management API (the same mint the other curse tests use).
+fn admin_jwt(secret: &str) -> String {
+    use jsonwebtoken::{encode, EncodingKey, Header};
+    #[derive(serde::Serialize)]
+    struct Claims {
+        token_type: &'static str,
+        exp: usize,
+    }
+    encode(
+        &Header::default(),
+        &Claims {
+            token_type: "access",
+            exp: (std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs()
+                + 600) as usize,
+        },
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .expect("jwt")
+}
+
+/// PUT a format config through the ADMIN API (the real write path).
+async fn put_format_config(addr: SocketAddr, jwt: &str, format: &str, body: &str) -> (u16, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(addr).await.unwrap();
+    let head = format!(
+        "PUT /api/v1/format-configs/{format} HTTP/1.1\r\nHost: {addr}\r\n\
+         Authorization: Bearer {jwt}\r\ncontent-type: application/json\r\n\
+         content-length: {}\r\nconnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes()).await.unwrap();
+    stream.write_all(body.as_bytes()).await.unwrap();
+    stream.flush().await.unwrap();
+    let mut buf = vec![0u8; 65536];
+    let n = tokio::time::timeout(Duration::from_secs(10), stream.read(&mut buf))
+        .await
+        .unwrap()
+        .unwrap_or(0);
+    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+    let status = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_string())
+        .unwrap_or_default();
+    (status, body)
+}
+
+/// Server with an admin JWT secret, so the management API is reachable.
+async fn spawn_admin() -> (SocketAddr, String) {
+    const JWT_SECRET: &str = "test-jwt-secret-card03";
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut cfg = Config::default();
+    cfg.auth.jwt_secret = JWT_SECRET.into();
+    if let Ok(dsn) = std::env::var("DATABASE_URL") {
+        cfg.database.dsn = dsn;
+    }
+    let app = curse::router::build(cfg);
+    tokio::spawn(async move {
+        let _ = axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await;
+    });
+    (addr, admin_jwt(JWT_SECRET))
 }
 
 /// Every /sub response — success AND failure — must carry `Cache-Control: no-store`
@@ -351,4 +441,216 @@ async fn profile_health_bar_excludes_unhealthy_nodes() {
         .execute(&pool)
         .await
         .ok();
+}
+
+/// Task card 03: the SAVED per-format templates / separator must reach the
+/// subscription output, and an invalid admin update must not overwrite anything.
+#[tokio::test]
+async fn saved_format_configs_reach_the_subscription_output() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    insert_node(&pool, "cfg.example", "pw").await;
+    // A second node so the base64 separator is observable between two share links.
+    insert_node(&pool, "cfg2.example", "pw").await;
+    let token = insert_profile_and_token_named(
+        &pool,
+        "card03-test",
+        r#"{"operator":"and","conditions":[]}"#,
+    )
+    .await;
+    let (addr, jwt) = spawn_admin().await;
+
+    // ---- 1) Unconfigured: the built-in defaults are used. ----
+    sqlx::query("DELETE FROM format_configs WHERE format IN ('clash','singbox','base64')")
+        .execute(&pool)
+        .await
+        .expect("clear format configs");
+
+    let (status, yaml) = get(addr, &format!("/sub/{token}.yaml")).await;
+    assert_eq!(status, 200, "yaml: {yaml}");
+    assert!(
+        yaml.contains("AUTO") && yaml.contains("FALLBACK"),
+        "default clash template expected: {yaml}"
+    );
+    assert!(yaml.contains("cfg.example"), "node missing: {yaml}");
+
+    let (status, json) = get(addr, &format!("/sub/{token}.json")).await;
+    assert_eq!(status, 200, "json: {json}");
+    let v: serde_json::Value = serde_json::from_str(&json).expect("sing-box json");
+    assert!(
+        v["outbounds"]
+            .as_array()
+            .expect("outbounds")
+            .iter()
+            .any(|o| o["tag"] == "SELECT"),
+        "default sing-box template expected: {json}"
+    );
+
+    let (status, body) = get(addr, &format!("/sub/{token}.base64")).await;
+    assert_eq!(status, 200, "base64: {body}");
+    let decoded = decode_base64(&body);
+    assert!(
+        decoded.contains("cfg.example:443"),
+        "default base64 output expected: {decoded}"
+    );
+    assert!(
+        !decoded.contains(" ;; "),
+        "no custom separator when unconfigured: {decoded}"
+    );
+
+    // ---- 2) Write the custom configs through the ADMIN API. ----
+    let clash_template = r#"mixed-port: 7890
+mode: rule
+proxies: []
+proxy-groups:
+  - name: CUSTOM-GROUP
+    type: select
+    proxies: []
+rules:
+  - MATCH,CUSTOM-GROUP
+"#;
+    let clash_body = serde_json::json!({ "config": { "template": clash_template } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "clash", &clash_body).await;
+    assert_eq!(status, 200, "clash config rejected: {body}");
+
+    let singbox_template = r#"{
+  "log": {"level": "info"},
+  "outbounds": [
+    {"type": "selector", "tag": "CUSTOM-SELECTOR", "outbounds": []},
+    {"type": "direct", "tag": "direct"}
+  ],
+  "route": {"final": "CUSTOM-SELECTOR"}
+}"#;
+    let singbox_body =
+        serde_json::json!({ "config": { "template": singbox_template } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "singbox", &singbox_body).await;
+    assert_eq!(status, 200, "singbox config rejected: {body}");
+
+    let base64_body = serde_json::json!({ "config": { "separator": " ;; " } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "base64", &base64_body).await;
+    assert_eq!(status, 200, "base64 config rejected: {body}");
+
+    // ---- 3) The saved templates must be used by /sub. ----
+    let (status, yaml) = get(addr, &format!("/sub/{token}.yaml")).await;
+    assert_eq!(status, 200, "yaml: {yaml}");
+    let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("yaml doc");
+    let groups = doc["proxy-groups"].as_sequence().expect("proxy-groups");
+    assert_eq!(groups.len(), 1, "custom group only: {yaml}");
+    assert_eq!(
+        groups[0]["name"].as_str(),
+        Some("CUSTOM-GROUP"),
+        "custom clash group must survive: {yaml}"
+    );
+    let members = groups[0]["proxies"].as_sequence().expect("group members");
+    assert!(
+        !members.is_empty(),
+        "custom group must contain the selected node: {yaml}"
+    );
+    let servers: Vec<&str> = doc["proxies"]
+        .as_sequence()
+        .expect("proxies")
+        .iter()
+        .filter_map(|p| p["server"].as_str())
+        .collect();
+    assert!(
+        servers.contains(&"cfg.example"),
+        "selected node missing from custom template output: {yaml}"
+    );
+    assert!(
+        !yaml.contains("FALLBACK") && !yaml.contains("AUTO"),
+        "default groups must be replaced: {yaml}"
+    );
+
+    let (status, json) = get(addr, &format!("/sub/{token}.json")).await;
+    assert_eq!(status, 200, "json: {json}");
+    let v: serde_json::Value = serde_json::from_str(&json).expect("sing-box json");
+    let outbounds = v["outbounds"].as_array().expect("outbounds");
+    let selectors = outbounds
+        .iter()
+        .filter(|o| o["type"] == "selector")
+        .collect::<Vec<_>>();
+    assert_eq!(selectors.len(), 1, "custom selector only: {json}");
+    assert_eq!(
+        selectors[0]["tag"].as_str(),
+        Some("CUSTOM-SELECTOR"),
+        "custom sing-box selector must survive: {json}"
+    );
+    let tags = selectors[0]["outbounds"].as_array().expect("selector tags");
+    assert!(
+        !tags.is_empty(),
+        "custom selector must contain the selected node: {json}"
+    );
+    assert!(
+        outbounds.iter().any(|o| o["server"] == "cfg.example"),
+        "selected node missing from custom sing-box output: {json}"
+    );
+
+    let (status, body) = get(addr, &format!("/sub/{token}.base64")).await;
+    assert_eq!(status, 200, "base64: {body}");
+    let decoded = decode_base64(&body);
+    assert!(
+        decoded.contains(" ;; "),
+        "custom separator must be used: {decoded}"
+    );
+    assert!(
+        decoded.contains("cfg.example:443"),
+        "selected node missing from base64: {decoded}"
+    );
+
+    // ---- 4) An invalid update is rejected with 400 and changes nothing. ----
+    let bad_body = serde_json::json!({ "config": { "template": "not: [valid" } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "clash", &bad_body).await;
+    assert_eq!(
+        status, 400,
+        "invalid clash template must be rejected: {body}"
+    );
+    let bad_body =
+        serde_json::json!({ "config": { "template": "{\"no\":\"outbounds\"}" } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "singbox", &bad_body).await;
+    assert_eq!(
+        status, 400,
+        "invalid singbox template must be rejected: {body}"
+    );
+    let bad_body = serde_json::json!({ "config": { "separator": 42 } }).to_string();
+    let (status, body) = put_format_config(addr, &jwt, "base64", &bad_body).await;
+    assert_eq!(status, 400, "invalid separator must be rejected: {body}");
+
+    // The previous (valid) configs must still be in effect.
+    let (status, yaml) = get(addr, &format!("/sub/{token}.yaml")).await;
+    assert_eq!(status, 200, "yaml: {yaml}");
+    assert!(
+        yaml.contains("CUSTOM-GROUP"),
+        "invalid update must not overwrite the stored template: {yaml}"
+    );
+    let (status, body) = get(addr, &format!("/sub/{token}.base64")).await;
+    assert_eq!(status, 200, "base64: {body}");
+    let decoded = decode_base64(&body);
+    assert!(
+        decoded.contains(" ;; "),
+        "invalid update must not overwrite the stored separator: {decoded}"
+    );
+
+    // ---- 5) Clean up: drop the stored overrides and the fixtures. ----
+    sqlx::query("DELETE FROM format_configs WHERE format IN ('clash','singbox','base64')")
+        .execute(&pool)
+        .await
+        .ok();
+    sqlx::query("DELETE FROM nodes WHERE server IN ('cfg.example','cfg2.example')")
+        .execute(&pool)
+        .await
+        .ok();
+    sqlx::query("DELETE FROM subscription_profiles WHERE name='card03-test'")
+        .execute(&pool)
+        .await
+        .ok();
+}
+
+/// Decode a base64 subscription body into its plain text.
+fn decode_base64(body: &str) -> String {
+    use base64::Engine;
+    let raw = base64::engine::general_purpose::STANDARD
+        .decode(body.trim())
+        .expect("base64 body");
+    String::from_utf8(raw).expect("utf8")
 }

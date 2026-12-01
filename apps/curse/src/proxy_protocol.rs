@@ -219,7 +219,9 @@ async fn handle_connection(
             let mut svc = router.clone();
             // `Router`'s Service error type is `Infallible`.
             Ok::<_, std::convert::Infallible>(
-                tower::Service::call(&mut svc, req).await.unwrap_or_else(|e| match e {}),
+                tower::Service::call(&mut svc, req)
+                    .await
+                    .unwrap_or_else(|e| match e {}),
             )
         }
     });
@@ -296,10 +298,7 @@ mod tests {
     #[test]
     fn parses_tcp4() {
         let p = parse_v1(b"PROXY TCP4 192.168.0.1 192.168.0.11 56324 443").unwrap();
-        assert_eq!(
-            p,
-            Some("192.168.0.1:56324".parse::<SocketAddr>().unwrap())
-        );
+        assert_eq!(p, Some("192.168.0.1:56324".parse::<SocketAddr>().unwrap()));
     }
 
     #[test]

@@ -12,7 +12,11 @@ pub struct GradeThresholds {
 
 impl Default for GradeThresholds {
     fn default() -> Self {
-        Self { a_min: 0.75, b_min: 0.50, c_min: 0.25 }
+        Self {
+            a_min: 0.75,
+            b_min: 0.50,
+            c_min: 0.25,
+        }
     }
 }
 
@@ -65,7 +69,11 @@ pub struct NameFields {
     pub unlock_flags: String,
 }
 
-pub fn fields_for(sel: &SelectedNode, thresholds: &GradeThresholds, unlock_flags: &str) -> NameFields {
+pub fn fields_for(
+    sel: &SelectedNode,
+    thresholds: &GradeThresholds,
+    unlock_flags: &str,
+) -> NameFields {
     let region = normalise_region(&sel.candidate.region);
     NameFields {
         region_flag: flag_for(&region),
@@ -123,8 +131,7 @@ fn field_value(f: &NameFields, key: &str) -> String {
 }
 
 /// Default template equivalent to the seeded `node_name_template` (AST-free form).
-pub const DEFAULT_TEMPLATE: &str =
-    "{{unlock_flags}}{{region_flag}} {{region}} {{seq}}";
+pub const DEFAULT_TEMPLATE: &str = "{{unlock_flags}}{{region_flag}} {{region}} {{seq}}";
 
 #[cfg(test)]
 mod tests {
@@ -133,7 +140,11 @@ mod tests {
 
     fn sel(region: &str, score: f64, seq: usize) -> SelectedNode {
         SelectedNode {
-            candidate: Candidate { id: format!("{region}{seq}"), region: region.into(), score },
+            candidate: Candidate {
+                id: format!("{region}{seq}"),
+                region: region.into(),
+                score,
+            },
             seq_no: seq,
             seq_id: format!("{}{:02}", region.to_lowercase(), seq),
         }
@@ -161,6 +172,9 @@ mod tests {
     fn fallback_name() {
         // Template failure fallback = "<region> <seq>" (naming.go).
         let s = sel("JP", 0.5, 12);
-        assert_eq!(format!("{} {}", normalise_region(&s.candidate.region), s.seq_id), "JP jp12");
+        assert_eq!(
+            format!("{} {}", normalise_region(&s.candidate.region), s.seq_id),
+            "JP jp12"
+        );
     }
 }

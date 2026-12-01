@@ -51,16 +51,21 @@ async fn fetch_loop_end_to_end() {
         .await
         .expect("create source");
 
-    run_fetch(&pool, FetchJob { source_id, run_id: Uuid::new_v4() }).await;
+    run_fetch(
+        &pool,
+        FetchJob {
+            source_id,
+            run_id: Uuid::new_v4(),
+        },
+    )
+    .await;
 
     // Reconciliation landed the two parsed nodes with fingerprints.
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM node_sources WHERE source_id=$1",
-    )
-    .bind(source_id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM node_sources WHERE source_id=$1")
+        .bind(source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(count, 2, "both parsed nodes must be linked to the source");
 
     let hashed: i64 = sqlx::query_scalar(
@@ -84,13 +89,18 @@ async fn fetch_loop_end_to_end() {
     assert!(run >= 1, "fetch run must be recorded");
 
     // Second run is idempotent: same two mappings, no duplicates.
-    run_fetch(&pool, FetchJob { source_id, run_id: Uuid::new_v4() }).await;
-    let count2: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM node_sources WHERE source_id=$1",
+    run_fetch(
+        &pool,
+        FetchJob {
+            source_id,
+            run_id: Uuid::new_v4(),
+        },
     )
-    .bind(source_id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    .await;
+    let count2: i64 = sqlx::query_scalar("SELECT count(*) FROM node_sources WHERE source_id=$1")
+        .bind(source_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     assert_eq!(count2, 2, "re-fetch must not duplicate mappings");
 }

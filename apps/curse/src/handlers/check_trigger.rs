@@ -93,8 +93,18 @@ pub async fn trigger(State(st): State<AppState>, req: Option<Json<CheckTriggerRe
         ),
     };
 
-    match worker::trigger_check_batch(&jobs_dsn, st.pool(), Some(node_ids), batch_size, &period)
-        .await
+    let fp = worker::request_fingerprint(&node_ids, batch_size);
+    match worker::trigger_check_batch_checked(
+        &jobs_dsn,
+        st.pool(),
+        Some(node_ids.clone()),
+        batch_size,
+        &period,
+        // Only keys supplied by the client get a fingerprint. An auto-generated label
+        // is a fresh one-shot trigger: nothing to be consistent with.
+        key.filter(|k| !k.is_empty()).map(|_| fp.as_str()),
+    )
+    .await
     {
         Ok((pushed, skipped, nodes)) => {
             if explicit && nodes == 0 {
@@ -117,6 +127,11 @@ pub async fn trigger(State(st): State<AppState>, req: Option<Json<CheckTriggerRe
             )
                 .into_response()
         }
+        Err(e) if e.downcast_ref::<worker::RequestConflictError>().is_some() => (
+            StatusCode::CONFLICT,
+            format!("idempotency key conflict: {e}"),
+        )
+            .into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }

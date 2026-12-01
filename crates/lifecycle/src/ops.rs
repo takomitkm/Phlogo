@@ -8,18 +8,21 @@ use uuid::Uuid;
 /// do not double-clean; returns true iff this caller won and performed the cleanup.
 pub async fn mark_dead_and_clean(pool: &PgPool, source_id: Uuid) -> anyhow::Result<bool> {
     let mut tx = pool.begin().await?;
-    let n = sqlx::query("UPDATE sources SET status='dead', updated_at=now() WHERE id=$1 AND status <> 'dead'")
-        .bind(source_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
+    let n = sqlx::query(
+        "UPDATE sources SET status='dead', updated_at=now() WHERE id=$1 AND status <> 'dead'",
+    )
+    .bind(source_id)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     if n == 0 {
         return Ok(false); // already dead elsewhere; skip cleanup
     }
-    let removed = sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
-        .bind(source_id)
-        .fetch_all(&mut *tx)
-        .await?;
+    let removed =
+        sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
+            .bind(source_id)
+            .fetch_all(&mut *tx)
+            .await?;
     for node_id in &removed {
         mark_orphaned_if_lonely(&mut tx, *node_id).await?;
     }
@@ -85,10 +88,11 @@ pub async fn delete_retired_nodes(pool: &PgPool) -> anyhow::Result<u64> {
 
 /// Read the `orphan_retention_days` config (seeded default 14 in 0006).
 pub async fn orphan_retention_days(pool: &PgPool) -> anyhow::Result<i64> {
-    let v: String = sqlx::query_scalar("SELECT value FROM configs WHERE key='orphan_retention_days'")
-        .fetch_optional(pool)
-        .await?
-        .unwrap_or_else(|| "14".to_string());
+    let v: String =
+        sqlx::query_scalar("SELECT value FROM configs WHERE key='orphan_retention_days'")
+            .fetch_optional(pool)
+            .await?
+            .unwrap_or_else(|| "14".to_string());
     Ok(v.parse().unwrap_or(14))
 }
 

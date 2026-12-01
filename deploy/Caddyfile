@@ -9,18 +9,25 @@
 	# client address to every upstream connection. The API reads it at the TCP
 	# layer, so the login rate limiter can bucket by the real client IP instead
 	# of seeing one shared proxy address. It cannot be forged by a client
-	# (unlike X-Forwarded-For), and the api service publishes no host port.
-	reverse_proxy /api/*  http://api:8080 {
+	# (unlike X-Forwarded-For), and the curse service publishes no host port.
+	reverse_proxy /api/* http://curse:8080 {
 		transport http {
 			proxy_protocol v1
 		}
 	}
-	reverse_proxy /sub/*  http://api:8080 {
+	reverse_proxy /sub/* http://curse:8080 {
 		transport http {
 			proxy_protocol v1
 		}
 	}
-	reverse_proxy /health http://api:8080 {
+	reverse_proxy /health http://curse:8080 {
+		transport http {
+			proxy_protocol v1
+		}
+	}
+	# OpenAPI document + swagger UI live under /api-docs (NOT /api/), so they need
+	# their own route; otherwise the file_server below would 404 them externally.
+	reverse_proxy /api-docs/* http://curse:8080 {
 		transport http {
 			proxy_protocol v1
 		}

@@ -9,7 +9,7 @@ use axum::{
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Instant, Duration};
+use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub struct RateLimitState {
@@ -26,11 +26,7 @@ impl RateLimitState {
     }
 }
 
-pub async fn rate_limit(
-    State(st): State<RateLimitState>,
-    req: Request,
-    next: Next,
-) -> Response {
+pub async fn rate_limit(State(st): State<RateLimitState>, req: Request, next: Next) -> Response {
     // Identity: peer IP only (strip the ephemeral port) so connection rotation cannot
     // evade the bucket; X-Forwarded-For is never read (spoofable at the edge).
     //

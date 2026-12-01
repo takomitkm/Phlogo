@@ -14,7 +14,12 @@ async fn setup() -> Option<PgPool> {
 async fn new_source(pool: &PgPool) -> Uuid {
     let repo = SourceRepository { pool: pool.clone() };
     let (id, _) = repo
-        .create_dedup("subscribe", "", "", &format!("https://x/{}", Uuid::new_v4()))
+        .create_dedup(
+            "subscribe",
+            "",
+            "",
+            &format!("https://x/{}", Uuid::new_v4()),
+        )
         .await
         .unwrap();
     id
@@ -35,12 +40,14 @@ async fn make_node(pool: &PgPool) -> Uuid {
 }
 
 async fn link(pool: &PgPool, node: Uuid, source: Uuid) {
-    sqlx::query("INSERT INTO node_sources (node_id,source_id) VALUES ($1,$2) ON CONFLICT DO NOTHING")
-        .bind(node)
-        .bind(source)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO node_sources (node_id,source_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+    )
+    .bind(node)
+    .bind(source)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn membership(pool: &PgPool, node: Uuid) -> String {
@@ -54,7 +61,9 @@ async fn membership(pool: &PgPool, node: Uuid) -> String {
 /// Dead-source cleanup: mappings removed, lonely node orphaned, second call is a no-op.
 #[tokio::test]
 async fn mark_dead_and_clean_is_idempotent() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let a = new_source(&pool).await;
     let b = new_source(&pool).await;
     let n1 = make_node(&pool).await; // only referenced by a
@@ -63,9 +72,16 @@ async fn mark_dead_and_clean_is_idempotent() {
     link(&pool, n2, a).await;
     link(&pool, n2, b).await;
 
-    assert!(mark_dead_and_clean(&pool, a).await.unwrap(), "first caller wins");
+    assert!(
+        mark_dead_and_clean(&pool, a).await.unwrap(),
+        "first caller wins"
+    );
     assert_eq!(membership(&pool, n1).await, "Orphaned");
-    assert_eq!(membership(&pool, n2).await, "Linked", "still referenced by b");
+    assert_eq!(
+        membership(&pool, n2).await,
+        "Linked",
+        "still referenced by b"
+    );
 
     let again = mark_dead_and_clean(&pool, a).await.unwrap();
     assert!(!again, "second caller must skip (conditional UPDATE)");
@@ -86,20 +102,25 @@ async fn mark_dead_and_clean_is_idempotent() {
 /// Orphan -> Retired after retention window -> physically deleted; revivals win.
 #[tokio::test]
 async fn orphan_retire_delete_lifecycle() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let a = new_source(&pool).await;
     let n = make_node(&pool).await;
     link(&pool, n, a).await;
 
     // Empty Replace fetch orphans it (directly via lifecycle guard here).
     let mut tx = pool.begin().await.unwrap();
-    let removed = sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
-        .bind(a)
-        .fetch_all(&mut *tx)
-        .await
-        .unwrap();
+    let removed =
+        sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
+            .bind(a)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
     for node_id in &removed {
-        lifecycle::ops::mark_orphaned_if_lonely(&mut tx, *node_id).await.unwrap();
+        lifecycle::ops::mark_orphaned_if_lonely(&mut tx, *node_id)
+            .await
+            .unwrap();
     }
     tx.commit().await.unwrap();
     assert_eq!(membership(&pool, n).await, "Orphaned");

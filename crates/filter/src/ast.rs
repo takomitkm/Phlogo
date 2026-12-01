@@ -134,8 +134,9 @@ fn node_from_value(v: Value) -> Result<FilterNode, String> {
                 .ok_or_else(|| format!("`{op}` requires field"))?
                 .to_string();
             let value = match obj.get("value") {
-                Some(v) => serde_json::from_value(v.clone())
-                    .map_err(|e| format!("bad value: {e}"))?,
+                Some(v) => {
+                    serde_json::from_value(v.clone()).map_err(|e| format!("bad value: {e}"))?
+                }
                 None => FilterValue::Bool(true), // is_null sentinel
             };
             Ok(FilterNode::Cond(Condition {

@@ -137,6 +137,12 @@ async fn check_trigger_permission_matrix() {
     let mut cfg = app_config::Config::default();
     cfg.auth.service_secret = "test-service-secret-m3".into();
     cfg.auth.jwt_secret = "test-jwt-secret-m3".into();
+    // The server must read the SAME database the fixture was inserted into.
+    // Config::default() ships a hard-coded default DSN, so without wiring this the
+    // server connects to a different DB: the trigger found no schedulable node and
+    // returned 422. On the dev DB DATABASE_URL happened to equal the default DSN, so it
+    // passed; on a fresh DB it silently read an empty database.
+    cfg.database.dsn = std::env::var("DATABASE_URL").expect("DATABASE_URL");
     let app = curse::router::build(cfg);
     tokio::spawn(async move {
         let _ = axum::serve(
@@ -175,6 +181,29 @@ async fn check_trigger_permission_matrix() {
     let v: serde_json::Value = serde_json::from_str(&resp).expect("json");
     assert_eq!(v["enqueued_batches"], 1, "one batch: {v}");
     assert_eq!(v["nodes"], 1, "one node: {v}");
+
+    // M3.1-4: the SAME idempotency key with a DIFFERENT request must be a 409 —
+    // and must not push anything. We use the same one node but a different batch_size,
+    // so the node set is unchanged and the only possible difference is the fingerprint.
+    let body_diff_size =
+        format!(r#"{{"node_ids":["{node_id}"],"batch_size":7,"idempotency_key":"{idem}"}}"#);
+    let (status, msg) = post(addr, "/api/v1/check/trigger", Some(&token), &body_diff_size).await;
+    assert_eq!(
+        status, 409,
+        "same key + different batch_size must be 409, not a silent 202: {msg}"
+    );
+    // The 202 above was already counted; ensure the 409 did NOT enqueue another batch.
+    // (Re-sending the ORIGINAL body stays 202/skip — that is the recovery path.)
+    let (status, resp2) = post(addr, "/api/v1/check/trigger", Some(&token), &body).await;
+    assert_eq!(
+        status, 202,
+        "re-sending the SAME request must still recover: {resp2}"
+    );
+    let v2: serde_json::Value = serde_json::from_str(&resp2).expect("json");
+    assert_eq!(
+        v2["enqueued_batches"], 0,
+        "the recovered request must not create a second logical run: {v2}"
+    );
 
     // Unknown node ids -> 422 (explicit selection has nothing schedulable).
     let (status, _) = post(

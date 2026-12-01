@@ -1699,3 +1699,95 @@ async fn hung_checker_times_out_and_releases_the_lease() {
         .await
         .ok();
 }
+
+/// M3.1-4: the same idempotency key with a different request is a CONFLICT, and the
+/// conflict is detected BEFORE any push (all-or-nothing). Also checks that the good
+/// request's fingerprint is stored on the row, and that a re-send of the SAME request
+/// still recovers (202/skip) rather than conflicting.
+#[tokio::test]
+async fn idempotency_key_binds_request_fingerprint() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let Some(jobs_dsn) = require_jobs_dsn() else {
+        return;
+    };
+    // Tests run alphabetically under --test-threads=1; this one sorts BEFORE the
+    // tests that create the apalis schema, so set it up ourselves (same as the curse
+    // API test) instead of relying on an invisible ordering dependency.
+    let jobs_pool = database::connect(&jobs_dsn).await.expect("jobs connect");
+    let _ = apalis_sql::postgres::PostgresStorage::setup(&jobs_pool).await;
+    let server = format!("m31-fp-{}.example", Uuid::new_v4().simple());
+    let node = seed_node(&pool, &server, "pw").await;
+    let key = format!("fp-{}", Uuid::new_v4().simple());
+    let label = format!("manual-{key}");
+    let fp = worker::request_fingerprint(&[node], 10);
+    let fp_other = worker::request_fingerprint(&[node], 7);
+
+    // First request: 202, one batch pushed.
+    let (pushed, skipped, nodes) = worker::trigger_check_batch_checked(
+        &jobs_dsn,
+        &pool,
+        Some(vec![node]),
+        10,
+        &label,
+        Some(&fp),
+    )
+    .await
+    .expect("first request");
+    assert_eq!((pushed, skipped, nodes), (1, 0, 1));
+
+    // Same key, DIFFERENT batch_size => RequestConflictError; no push happened.
+    let err = worker::trigger_check_batch_checked(
+        &jobs_dsn,
+        &pool,
+        Some(vec![node]),
+        7,
+        &label,
+        Some(&fp_other),
+    )
+    .await
+    .expect_err("different request with the same key must conflict");
+    assert!(
+        err.downcast_ref::<worker::RequestConflictError>().is_some(),
+        "must be a typed conflict (so the API can answer 409): {err:?}"
+    );
+
+    // The fingerprint landed on the row, and the 409 did NOT touch its delivery state
+    // (it must still be 'enqueued' from the first successful push, not 'dispatching'
+    // from the rejected request's pre-build step).
+    let schedule_id = worker::schedule_id_for_label(&label);
+    let run_id = worker::scheduled_run_id(schedule_id, 0);
+    let (stored, push_state): (Option<String>, String) =
+        sqlx::query_as("SELECT request_fingerprint, push_state FROM check_runs WHERE id=$1")
+            .bind(run_id)
+            .fetch_one(&pool)
+            .await
+            .expect("fingerprint query");
+    assert_eq!(stored.as_deref(), Some(fp.as_str()));
+    assert_eq!(
+        push_state, "enqueued",
+        "the rejected request must not have claimed the existing row"
+    );
+
+    // Same key, SAME request => recovery (skipped, no new push), not a conflict.
+    let (pushed2, skipped2, _) = worker::trigger_check_batch_checked(
+        &jobs_dsn,
+        &pool,
+        Some(vec![node]),
+        10,
+        &label,
+        Some(&fp),
+    )
+    .await
+    .expect("re-send of the same request must not conflict");
+    assert_eq!((pushed2, skipped2), (0, 1));
+
+    // S81: clean up everything this test created.
+    cleanup_run_rows(&pool, &[&label]).await;
+    sqlx::query("DELETE FROM nodes WHERE server=$1")
+        .bind(&server)
+        .execute(&pool)
+        .await
+        .ok();
+}

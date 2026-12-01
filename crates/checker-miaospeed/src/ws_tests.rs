@@ -25,7 +25,14 @@ fn submit_req(vendor_id: &str, n: usize) -> SubmitRequest {
 #[tokio::test]
 async fn handshake_and_auth() {
     let token = "TESTTOKEN";
-    let mock = MockMiaoSpeed::start(token, vec![MockResult { vendor_id: "n-0".into(), latency_ms: 42 }]).await;
+    let mock = MockMiaoSpeed::start(
+        token,
+        vec![MockResult {
+            vendor_id: "n-0".into(),
+            latency_ms: 42,
+        }],
+    )
+    .await;
     let ok = MiaoSpeedAdapter::new(&mock.addr, token);
     assert!(ok.status().await.unwrap().online);
 
@@ -41,7 +48,10 @@ async fn handshake_and_auth() {
 #[tokio::test]
 async fn submit_single_and_batch() {
     let token = "TESTTOKEN";
-    let results1 = vec![MockResult { vendor_id: "one-0".into(), latency_ms: 30 }];
+    let results1 = vec![MockResult {
+        vendor_id: "one-0".into(),
+        latency_ms: 30,
+    }];
     let mock = MockMiaoSpeed::start(token, results1).await;
     let adapter = MiaoSpeedAdapter::new(&mock.addr, token);
 
@@ -51,7 +61,10 @@ async fn submit_single_and_batch() {
     assert_eq!(out[0].initial.latency_ms, 30);
 
     let results5: Vec<MockResult> = (0..5)
-        .map(|i| MockResult { vendor_id: format!("many-{i}"), latency_ms: 100 + i })
+        .map(|i| MockResult {
+            vendor_id: format!("many-{i}"),
+            latency_ms: 100 + i,
+        })
         .collect();
     let mock5 = MockMiaoSpeed::start(token, results5).await;
     let adapter5 = MiaoSpeedAdapter::new(&mock5.addr, token);
@@ -70,7 +83,10 @@ async fn vendor_id_maps_back_to_node_id() {
         .nodes
         .iter()
         .enumerate()
-        .map(|(i, n)| MockResult { vendor_id: n.vendor_id.clone(), latency_ms: 1000 + i as i64 })
+        .map(|(i, n)| MockResult {
+            vendor_id: n.vendor_id.clone(),
+            latency_ms: 1000 + i as i64,
+        })
         .collect();
 
     let mock = MockMiaoSpeed::start(token, results).await;

@@ -6,14 +6,20 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use curse::proxy_protocol;
 use app_config::Config;
+use curse::proxy_protocol;
 
 /// Spawn the API with the PROXY-protocol server loop.
 async fn spawn_proxy_api(expect_proxy: bool) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = curse::router::build(Config::default());
+    let mut cfg = Config::default();
+    // Wire the test DB: Config::default() hard-codes a DSN that only matches the
+    // dev database, so on a fresh DB the server reads an empty/other database.
+    if let Ok(dsn) = std::env::var("DATABASE_URL") {
+        cfg.database.dsn = dsn;
+    }
+    let app = curse::router::build(cfg);
     tokio::spawn(async move {
         let _ = proxy_protocol::serve_with_proxy_protocol(listener, app, expect_proxy).await;
     });
@@ -40,9 +46,7 @@ async fn raw(addr: SocketAddr, header: Option<&[u8]>, request: &str) -> Option<u
 
 /// A request that a middleware can answer without a database: `/health` is public.
 fn health_request(addr: SocketAddr) -> String {
-    format!(
-        "GET /health HTTP/1.1\r\nHost: {addr}\r\nconnection: close\r\n\r\n"
-    )
+    format!("GET /health HTTP/1.1\r\nHost: {addr}\r\nconnection: close\r\n\r\n")
 }
 
 #[tokio::test]
@@ -51,7 +55,11 @@ async fn proxy_header_is_accepted_and_served() {
     let client: SocketAddr = "203.0.113.7:5555".parse().unwrap();
     let header = proxy_protocol::write_v1_header(client);
     let status = raw(addr, Some(&header), &health_request(addr)).await;
-    assert_eq!(status, Some(200), "PROXY header must be consumed and the request served");
+    assert_eq!(
+        status,
+        Some(200),
+        "PROXY header must be consumed and the request served"
+    );
 }
 
 #[tokio::test]
@@ -75,13 +83,12 @@ async fn plain_request_is_rejected_when_proxy_is_required() {
 #[tokio::test]
 async fn proxy_unknown_falls_back_to_peer_when_not_required() {
     let addr = spawn_proxy_api(false).await;
-    let status = raw(
-        addr,
-        Some(b"PROXY UNKNOWN\r\n"),
-        &health_request(addr),
-    )
-    .await;
-    assert_eq!(status, Some(200), "PROXY UNKNOWN must not break the request");
+    let status = raw(addr, Some(b"PROXY UNKNOWN\r\n"), &health_request(addr)).await;
+    assert_eq!(
+        status,
+        Some(200),
+        "PROXY UNKNOWN must not break the request"
+    );
 }
 
 #[tokio::test]

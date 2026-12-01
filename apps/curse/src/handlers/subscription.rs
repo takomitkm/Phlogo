@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use distribution::subscription::{
-    render_subscription_with_sponsor, PipelineNode, ProfileSpec, RenderedSubscription,
+    render_subscription_with_config, PipelineNode, ProfileSpec, RenderedSubscription,
 };
 use serde_json::Value;
 use sqlx::PgPool;
@@ -299,7 +299,20 @@ pub async fn sub(State(st): State<AppState>, Path(spec): Path<String>) -> Respon
         naming_rule: profile.naming_rule,
     };
 
-    let rendered = render_subscription_with_sponsor(
+    // The stored template / separator for THIS format is an explicit render input.
+    // A missing config row keeps the embedded default; a database failure is a 500,
+    // never a silent "no override".
+    let render_config = match crate::handlers::format_config::render_config(st.pool(), fmt).await {
+        Ok(c) => c,
+        Err(e) => {
+            return err_store(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("format config: {e}"),
+            )
+        }
+    };
+
+    let rendered = render_subscription_with_config(
         &nodes,
         &spec,
         None,
@@ -307,6 +320,7 @@ pub async fn sub(State(st): State<AppState>, Path(spec): Path<String>) -> Respon
         &thresholds,
         "",
         fmt,
+        &render_config,
         Some(&sponsor_of),
     );
 

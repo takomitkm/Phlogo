@@ -18,6 +18,13 @@ async fn main() -> anyhow::Result<()> {
         Err(e) => return Err(anyhow::anyhow!("PHLOGO_PAYLOAD_KEY invalid: {e}")),
     }
 
+    // Ensure the business schema exists before serving. The worker also migrates the
+    // main database, but the API must not depend on the worker being started (or
+    // started first): on a fresh deployment the API would otherwise serve against an
+    // empty database and every DB-backed route would fail until the worker migrates.
+    let pool = database::connect(&cfg.database.dsn).await?;
+    database::migrate(&pool).await?;
+
     let addr = format!("0.0.0.0:{}", cfg.server.port);
     tracing::info!(%addr, "Phlogo Gnosis api starting");
     let app = router::build(cfg.clone());

@@ -4,6 +4,8 @@
 use domain::{Credential, NormalizedNode, SourceContext, TlsSettings, Transport};
 use serde_json::Value;
 
+pub mod connection;
+
 #[derive(Debug, thiserror::Error)]
 pub enum AdapterError {
     #[error("unrecognized subscription format")]
@@ -142,6 +144,8 @@ fn from_clash(p: &Value, ctx: &SourceContext) -> Option<NormalizedNode> {
         None
     };
 
+    let net_opts = connection::connection_options(&protocol, p);
+
     Some(NormalizedNode {
         protocol,
         server,
@@ -149,7 +153,9 @@ fn from_clash(p: &Value, ctx: &SourceContext) -> Option<NormalizedNode> {
         credentials,
         transport,
         tls,
-        network_options: None,
+        // P1: connection-affecting params (cipher/alterId/flow/obfs/...) feed the
+        // identity hash; display/source fields stay out (see connection.rs).
+        network_options: net_opts,
         display_name: get_str(p, "name").map(str::to_string),
         source_context: ctx.clone(),
         raw_config_reference: serde_json::to_string(p).unwrap_or_default(),
@@ -189,6 +195,8 @@ fn from_singbox(o: &Value, ctx: &SourceContext) -> Option<NormalizedNode> {
         }
     });
 
+    let net_opts = connection::connection_options(&protocol, o);
+
     Some(NormalizedNode {
         protocol,
         server,
@@ -196,7 +204,9 @@ fn from_singbox(o: &Value, ctx: &SourceContext) -> Option<NormalizedNode> {
         credentials,
         transport,
         tls,
-        network_options: None,
+        // P1: same connection-affecting extraction as the Clash dialect, so the
+        // same node from either parser produces the same identity.
+        network_options: net_opts,
         display_name: get_str(o, "tag").map(str::to_string),
         source_context: ctx.clone(),
         raw_config_reference: serde_json::to_string(o).unwrap_or_default(),
@@ -247,6 +257,31 @@ pub fn parse_subscription(
     raw: &[u8],
     ctx: &SourceContext,
 ) -> Result<Vec<NormalizedNode>, AdapterError> {
+    let mut nodes = parse_subscription_inner(raw, ctx)?;
+    for node in &mut nodes {
+        fill_connection_options(node);
+    }
+    Ok(nodes)
+}
+
+/// Fill `network_options` from the node's already-normalised config object when a
+/// dialect-specific parser left it empty (e.g. the URI parsers). `from_clash` and
+/// `from_singbox` set it directly from their source object; this is the safety net
+/// so EVERY parse path (incl. URI share links redirected through `parse_uri_list`)
+/// contributes connection-affecting params to the identity hash.
+fn fill_connection_options(node: &mut NormalizedNode) {
+    if node.network_options.is_some() {
+        return;
+    }
+    if let Ok(obj) = serde_json::from_str::<Value>(&node.raw_config_reference) {
+        node.network_options = connection::connection_options(&node.protocol, &obj);
+    }
+}
+
+fn parse_subscription_inner(
+    raw: &[u8],
+    ctx: &SourceContext,
+) -> Result<Vec<NormalizedNode>, AdapterError> {
     let text = String::from_utf8_lossy(raw).to_string();
 
     // URI share-link lists (M1c): our own base64 output decodes to one URI per line.
@@ -287,6 +322,22 @@ pub fn parse_subscription(
         }
     }
     Err(AdapterError::UnrecognizedFormat)
+}
+
+/// Re-parse a SINGLE node's persisted `raw_config_reference` back into a
+/// `NormalizedNode` (used by the v2 fingerprint migration to rebuild legacy hashes).
+///
+/// `raw_config_reference` is dialect-specific: a node fetched from Clash YAML keeps the
+/// clash-shaped object, a sing-box node keeps the outbound object. Try Clash first, then
+/// sing-box; either path now re-derives `network_options`, so the returned node carries
+/// the v2 identity. Returns `None` when the stored raw is not re-parseable (caller must
+/// then re-fetch the source or leave the row).
+pub fn reparse_raw_node(raw: &str, ctx: &SourceContext) -> Option<NormalizedNode> {
+    let v: Value = serde_json::from_str(raw).ok()?;
+    // Clash-shaped: `server` + `port` + ws-opts/tls. Sing-box-shaped: `server` +
+    // `server_port`. `from_clash` needs a `port`, so a sing-box object yields None
+    // there and falls through to `from_singbox`.
+    from_clash(&v, ctx).or_else(|| from_singbox(&v, ctx))
 }
 
 #[cfg(test)]
@@ -502,6 +553,75 @@ proxies:
             nodes[0].identity_material(),
             moved.identity_material(),
             "transport change must change identity material"
+        );
+    }
+
+    /// P1 conflict regression: two ss nodes with the SAME server/port/password but
+    /// different ciphers are NOT interchangeable, so their identity hashes must differ.
+    /// Before the connection-options fix both had `network_options = None` and collided
+    /// on the unique `nodes.identity_hash`, silently overwriting each other on fetch.
+    #[test]
+    fn same_endpoint_different_cipher_is_a_different_identity() {
+        let yaml = r#"
+proxies:
+  - { name: "ss-aes", type: ss, server: ss.example.com, port: 443, cipher: aes-256-gcm, password: "pw" }
+  - { name: "ss-chacha", type: ss, server: ss.example.com, port: 443, cipher: chacha20-ietf-poly1305, password: "pw" }
+"#;
+        let nodes = parse_subscription(yaml.as_bytes(), &ctx()).unwrap();
+        assert_eq!(nodes.len(), 2);
+        let a = &nodes[0];
+        let b = &nodes[1];
+        assert!(
+            a.network_options.is_some(),
+            "connection options must be populated (got {:?})",
+            a.network_options
+        );
+        assert_ne!(
+            domain::fingerprint::compute_identity(a),
+            domain::fingerprint::compute_identity(b),
+            "same endpoint with different cipher must NOT share an identity"
+        );
+    }
+
+    /// P1: the same node from two different sources (different source_context) must
+    /// keep the SAME identity — source is metadata, not connection identity.
+    #[test]
+    fn different_sources_same_node_same_identity() {
+        let yaml = r#"
+proxies:
+  - { name: "node", type: trojan, server: t.example.com, port: 443, password: "pw" }
+"#;
+        let s1 = SourceContext {
+            source_id: Uuid::new_v4(),
+            fetch_run_id: Uuid::new_v4(),
+        };
+        let s2 = SourceContext {
+            source_id: Uuid::new_v4(),
+            fetch_run_id: Uuid::new_v4(),
+        };
+        let a = parse_subscription(yaml.as_bytes(), &s1).unwrap().remove(0);
+        let b = parse_subscription(yaml.as_bytes(), &s2).unwrap().remove(0);
+        assert_eq!(
+            domain::fingerprint::compute_identity(&a),
+            domain::fingerprint::compute_identity(&b),
+            "source metadata must not change identity"
+        );
+    }
+
+    /// P1: a plain trojan node (no extra connection options) keeps `network_options=None`
+    /// so its hash is unchanged from v1 — no mass re-stamp of unaffected nodes.
+    #[test]
+    fn plain_node_keeps_v1_identity() {
+        let yaml = r#"
+proxies:
+  - { name: "t", type: trojan, server: t.example.com, port: 443, password: "pw" }
+"#;
+        let n = parse_subscription(yaml.as_bytes(), &ctx())
+            .unwrap()
+            .remove(0);
+        assert!(
+            n.network_options.is_none(),
+            "no extra connection options => None (keeps v1 hash)"
         );
     }
 }

@@ -52,24 +52,32 @@ pub fn matches(node: &NodeView, ast: &FilterNode) -> bool {
         FilterNode::Cond(c) => {
             let op = c.operator;
             match c.field.as_str() {
-                "health" => text(&c.value).map(|v| compare(op, &node.health, &v)).unwrap_or(false),
+                "health" => text(&c.value)
+                    .map(|v| compare(op, &node.health, &v))
+                    .unwrap_or(false),
                 "region" => {
                     let Some(nr) = &node.region else {
                         return op == CompareOp::IsNull;
                     };
                     text(&c.value).map(|v| compare(op, nr, &v)).unwrap_or(false)
                 }
-                "score" => num(&c.value).map(|v| match op {
-                    CompareOp::Eq => node.score == v,
-                    CompareOp::Ne => node.score != v,
-                    CompareOp::Gt => node.score > v,
-                    CompareOp::Gte => node.score >= v,
-                    CompareOp::Lt => node.score < v,
-                    CompareOp::Lte => node.score <= v,
-                    _ => false,
-                }).unwrap_or(false),
-                "protocol" => text(&c.value).map(|v| compare(op, &node.protocol, &v)).unwrap_or(false),
-                "server" => text(&c.value).map(|v| compare(op, &node.server, &v)).unwrap_or(false),
+                "score" => num(&c.value)
+                    .map(|v| match op {
+                        CompareOp::Eq => node.score == v,
+                        CompareOp::Ne => node.score != v,
+                        CompareOp::Gt => node.score > v,
+                        CompareOp::Gte => node.score >= v,
+                        CompareOp::Lt => node.score < v,
+                        CompareOp::Lte => node.score <= v,
+                        _ => false,
+                    })
+                    .unwrap_or(false),
+                "protocol" => text(&c.value)
+                    .map(|v| compare(op, &node.protocol, &v))
+                    .unwrap_or(false),
+                "server" => text(&c.value)
+                    .map(|v| compare(op, &node.server, &v))
+                    .unwrap_or(false),
                 "source_id" => match (&node.source_id, text(&c.value)) {
                     (Some(id), Some(v)) => match op {
                         CompareOp::Eq => id.to_string() == v,
@@ -80,7 +88,9 @@ pub fn matches(node: &NodeView, ast: &FilterNode) -> bool {
                     _ => false,
                 },
                 "unlock" => {
-                    let Some(want) = text(&c.value) else { return false; };
+                    let Some(want) = text(&c.value) else {
+                        return false;
+                    };
                     let hit = node
                         .streaming
                         .iter()
@@ -129,7 +139,9 @@ pub fn matches_source(source: &SourceView, ast: &FilterNode) -> bool {
                     .map(|v| field.to_lowercase().contains(&v.to_lowercase()))
                     .unwrap_or(false),
                 CompareOp::IsNull => field.is_empty(),
-                _ => text(&c.value).map(|v| compare(op, field, &v)).unwrap_or(false),
+                _ => text(&c.value)
+                    .map(|v| compare(op, field, &v))
+                    .unwrap_or(false),
             }
         }
     }

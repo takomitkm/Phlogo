@@ -2,6 +2,8 @@
 //! Phlogo had no SSRF protection (fetch happened in an external service); this is net-new.
 pub mod ssrf;
 
+use std::future::Future;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -63,16 +65,36 @@ fn map_req(e: reqwest::Error) -> FetchError {
 }
 
 pub async fn fetch(url: &str, policy: &FetchPolicy) -> Result<Bytes, FetchError> {
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(policy.connect_timeout)
-        .timeout(policy.total_timeout)
-        .build()?;
+    fetch_with_resolver(url, policy, ssrf::default_resolver).await
+}
 
+/// Fetch with an injectable DNS resolver (production uses `ssrf::default_resolver`).
+///
+/// The SSRF guard resolves the host ONCE and returns the validated IP set; we pin every
+/// connection to exactly those IPs with reqwest's `.resolve()`. Without pinning, reqwest
+/// re-resolves the host on connect, which is the classic DNS-rebinding TOCTOU gap.
+pub async fn fetch_with_resolver<F, Fut>(
+    url: &str,
+    policy: &FetchPolicy,
+    resolver: F,
+) -> Result<Bytes, FetchError>
+where
+    F: Fn(String, u16) -> Fut,
+    Fut: Future<Output = std::io::Result<Vec<IpAddr>>>,
+{
     let mut next = url.to_string();
     let mut hops = 0usize;
     loop {
-        ssrf::guard(&next, &policy.allowlist).await?;
+        let (host, port, ips) =
+            ssrf::resolve_and_guard_with(&next, &policy.allowlist, &resolver).await?;
+        let mut builder = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(policy.connect_timeout)
+            .timeout(policy.total_timeout);
+        for ip in ips {
+            builder = builder.resolve(&host, SocketAddr::new(ip, port));
+        }
+        let client = builder.build()?;
         let resp = client.get(&next).send().await.map_err(map_req)?;
         let status = resp.status();
 
@@ -143,6 +165,34 @@ mod tests {
         let base = spawn(app).await;
         let body = fetch(&base, &allow_loopback()).await.unwrap();
         assert_eq!(&body[..], b"hello");
+    }
+
+    /// DNS rebinding regression: the guard resolves the host once and the connection
+    /// is pinned to that validated IP. Here the URL host is `alias.example` (which would
+    /// fail real DNS) but the injected resolver returns the loopback mock server's IP;
+    /// pinning makes the fetch succeed, proving no second (rebound) resolution occurs.
+    #[tokio::test]
+    async fn connection_is_pinned_to_validated_ip() {
+        let app = Router::new().route("/", get(|| async { "pinned" }));
+        let base = spawn(app).await;
+        let mock_ip: IpAddr = base
+            .trim_start_matches("http://")
+            .split(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let resolver = move |_h: String, _p: u16| {
+            let ip = mock_ip;
+            async move { Ok::<_, std::io::Error>(vec![ip]) }
+        };
+        let policy = FetchPolicy {
+            allowlist: vec![format!("{mock_ip}/32").parse().unwrap()],
+            ..Default::default()
+        };
+        let url = format!("http://alias.example:{}/", base.rsplit(':').next().unwrap());
+        let body = fetch_with_resolver(&url, &policy, resolver).await.unwrap();
+        assert_eq!(&body[..], b"pinned");
     }
 
     #[tokio::test]

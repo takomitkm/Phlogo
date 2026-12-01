@@ -80,7 +80,10 @@ mod tests {
         assert!(can_transition_membership(Linked, Orphaned));
         assert!(can_transition_membership(Orphaned, Retired));
         assert!(can_transition_membership(Orphaned, Linked), "revival");
-        assert!(can_transition_membership(Retired, Linked), "pre-cleanup revival");
+        assert!(
+            can_transition_membership(Retired, Linked),
+            "pre-cleanup revival"
+        );
         assert!(can_transition_membership(Linked, Linked), "idempotent");
         assert!(can_transition_membership(Orphaned, Orphaned));
         assert!(!can_transition_membership(Linked, Retired));

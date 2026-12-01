@@ -4,7 +4,11 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
 fn cand(id: &str, region: &str, score: f64) -> Candidate {
-    Candidate { id: id.into(), region: region.into(), score }
+    Candidate {
+        id: id.into(),
+        region: region.into(),
+        score,
+    }
 }
 
 fn rng(seed: u64) -> ChaCha8Rng {
@@ -30,7 +34,10 @@ fn pool_near_quota_top_n() {
     // Highest scores win; all from the pool.
     let picked: Vec<&str> = out.iter().map(|s| s.candidate.id.as_str()).collect();
     assert!(picked.contains(&"n5") && picked.contains(&"n2"));
-    assert!(!picked.contains(&"n0"), "lowest score must drop in top-N branch");
+    assert!(
+        !picked.contains(&"n0"),
+        "lowest score must drop in top-N branch"
+    );
 }
 
 /// A3: pool > 1.5x quota -> weighted sampling triggers, exactly k members.
@@ -59,7 +66,8 @@ fn common_even_quota() {
     assert_eq!(out.len(), 20);
     let mut per: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for s in &out {
-        *per.entry(normalise_region(&s.candidate.region)).or_default() += 1;
+        *per.entry(normalise_region(&s.candidate.region))
+            .or_default() += 1;
     }
     for r in ["HK", "TW", "SG", "US", "JP"] {
         assert_eq!(per.get(r), Some(&4), "region {r}");
@@ -132,7 +140,11 @@ fn output_ordering_and_seq() {
     ];
     let out = assemble_output(&entries);
     let ids: Vec<&str> = out.iter().map(|s| s.candidate.id.as_str()).collect();
-    assert_eq!(ids, vec!["hk2", "hk1", "jp1", "de1", "zz1"], "naming order + score desc");
+    assert_eq!(
+        ids,
+        vec!["hk2", "hk1", "jp1", "de1", "zz1"],
+        "naming order + score desc"
+    );
     assert_eq!(out[0].seq_id, "hk01");
     assert_eq!(out[1].seq_id, "hk02");
     assert_eq!(out[2].seq_id, "jp01");
@@ -144,7 +156,13 @@ fn output_ordering_and_seq() {
 #[test]
 fn weighted_sample_statistical() {
     let pool: Vec<Candidate> = (0..10)
-        .map(|i| cand(&format!("n{i}"), "US", if i == 0 { 0.01 } else { 0.1 + i as f64 * 0.09 }))
+        .map(|i| {
+            cand(
+                &format!("n{i}"),
+                "US",
+                if i == 0 { 0.01 } else { 0.1 + i as f64 * 0.09 },
+            )
+        })
         .collect();
     let mut counts = [0usize; 10];
     for seed in 0..1000u64 {
@@ -154,8 +172,16 @@ fn weighted_sample_statistical() {
         counts[idx] += 1;
     }
     // Highest-score node (n9) must be picked more often than the lowest (n0).
-    assert!(counts[9] > counts[0], "high weight must win more: n9={}, n0={}", counts[9], counts[0]);
-    assert!(counts[0] > 0, "low weight must not be fully excluded (w>=0.01)");
+    assert!(
+        counts[9] > counts[0],
+        "high weight must win more: n9={}, n0={}",
+        counts[9],
+        counts[0]
+    );
+    assert!(
+        counts[0] > 0,
+        "low weight must not be fully excluded (w>=0.01)"
+    );
     let _ = top_n_by_score(&pool, 1); // completeness
 }
 
@@ -180,7 +206,8 @@ fn random_sample_uniform() {
 /// C11: preset semantics over a representative candidate set.
 #[test]
 fn preset_semantics_end_to_end() {
-    let mut entries = Vec::new();    for r in ["HK", "TW", "SG", "US", "JP"] {
+    let mut entries = Vec::new();
+    for r in ["HK", "TW", "SG", "US", "JP"] {
         for i in 0..6 {
             entries.push(cand(&format!("{r}{i}"), r, 0.3 + (i as f64) * 0.05));
         }
@@ -196,9 +223,14 @@ fn preset_semantics_end_to_end() {
     assert!(common.len() <= 20);
     let commons: usize = common
         .iter()
-        .filter(|s| ["HK", "TW", "SG", "US", "JP"].contains(&normalise_region(&s.candidate.region).as_str()))
+        .filter(|s| {
+            ["HK", "TW", "SG", "US", "JP"].contains(&normalise_region(&s.candidate.region).as_str())
+        })
         .count();
-    assert!(commons >= 15, "common must prioritize the 5 common regions: {commons}");
+    assert!(
+        commons >= 15,
+        "common must prioritize the 5 common regions: {commons}"
+    );
 
     let all = select_with_preset(&entries, 20, "all", &mut rng(12));
     assert!(all.len() <= 20 && !all.is_empty());
@@ -211,7 +243,8 @@ fn preset_semantics_end_to_end() {
     let other = select_with_preset(&entries, 20, "other", &mut rng(13));
     assert!(other.len() <= 20 && !other.is_empty());
     for s in &other {
-        assert!(!["HK", "TW", "SG", "US", "JP"].contains(&normalise_region(&s.candidate.region).as_str()));
+        assert!(!["HK", "TW", "SG", "US", "JP"]
+            .contains(&normalise_region(&s.candidate.region).as_str()));
     }
     // UN may fill the remainder (docs/distribution.md: UN joins when candidates are short),
     // but the five common regions must never appear.

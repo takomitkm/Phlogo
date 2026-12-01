@@ -41,7 +41,11 @@ pub async fn list(State(st): State<AppState>, Query(q): Query<ListQuery>) -> Res
     match registry::sponsor::list(st.pool(), page, limit).await {
         Ok((rows, total)) => {
             let data: Vec<Value> = rows.iter().map(summary).collect();
-            let total_pages = if limit > 0 { (total + limit - 1) / limit } else { 0 };
+            let total_pages = if limit > 0 {
+                (total + limit - 1) / limit
+            } else {
+                0
+            };
             Json(serde_json::json!({
                 "data": data,
                 "pagination": {"page": page, "limit": limit, "total": total, "total_pages": total_pages},

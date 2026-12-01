@@ -67,14 +67,10 @@ pub struct LogQuery {
 }
 
 /// GET /api/v1/logs/check — recent initial-check records (latency_ms = -1 means unreachable).
-pub async fn logs_check(
-    State(st): State<AppState>,
-    Query(q): Query<LogQuery>,
-) -> Response {
+pub async fn logs_check(State(st): State<AppState>, Query(q): Query<LogQuery>) -> Response {
     let limit = q.limit.unwrap_or(50).clamp(1, 500);
-    let rows: Result<Vec<CheckRow>, _> =
-        if let Some(node_id) = q.node_id {
-            sqlx::query_as(
+    let rows: Result<Vec<CheckRow>, _> = if let Some(node_id) = q.node_id {
+        sqlx::query_as(
                 "SELECT node_id, (metrics->>'latency_ms')::int, checked_at, checker_tag \
                  FROM node_check_results WHERE node_id=$1 ORDER BY checked_at DESC, id DESC LIMIT $2",
             )
@@ -82,15 +78,15 @@ pub async fn logs_check(
             .bind(limit)
             .fetch_all(st.pool())
             .await
-        } else {
-            sqlx::query_as(
-                "SELECT node_id, (metrics->>'latency_ms')::int, checked_at, checker_tag \
+    } else {
+        sqlx::query_as(
+            "SELECT node_id, (metrics->>'latency_ms')::int, checked_at, checker_tag \
                  FROM node_check_results ORDER BY checked_at DESC, id DESC LIMIT $1",
-            )
-            .bind(limit)
-            .fetch_all(st.pool())
-            .await
-        };
+        )
+        .bind(limit)
+        .fetch_all(st.pool())
+        .await
+    };
     match rows {
         Ok(rows) => {
             let items: Vec<Value> = rows
@@ -109,32 +105,28 @@ pub async fn logs_check(
 }
 
 /// GET /api/v1/logs/fetch — fetch-run history (per source when filtered).
-pub async fn logs_fetch(
-    State(st): State<AppState>,
-    Query(q): Query<LogQuery>,
-) -> Response {
+pub async fn logs_fetch(State(st): State<AppState>, Query(q): Query<LogQuery>) -> Response {
     let limit = q.limit.unwrap_or(50).clamp(1, 500);
-    let rows: Result<Vec<FetchRow>, _> =
-        if let Some(source_id) = q.source_id {
-            sqlx::query_as(
-                "SELECT source_id, status, (status='finished') AS success, \
+    let rows: Result<Vec<FetchRow>, _> = if let Some(source_id) = q.source_id {
+        sqlx::query_as(
+            "SELECT source_id, status, (status='finished') AS success, \
                  COALESCE((counts->>'fetched')::bigint, 0) AS node_count, started_at \
                  FROM source_fetch_runs WHERE source_id=$1 ORDER BY started_at DESC LIMIT $2",
-            )
-            .bind(source_id)
-            .bind(limit)
-            .fetch_all(st.pool())
-            .await
-        } else {
-            sqlx::query_as(
-                "SELECT source_id, status, (status='finished') AS success, \
+        )
+        .bind(source_id)
+        .bind(limit)
+        .fetch_all(st.pool())
+        .await
+    } else {
+        sqlx::query_as(
+            "SELECT source_id, status, (status='finished') AS success, \
                  COALESCE((counts->>'fetched')::bigint, 0) AS node_count, started_at \
                  FROM source_fetch_runs ORDER BY started_at DESC LIMIT $1",
-            )
-            .bind(limit)
-            .fetch_all(st.pool())
-            .await
-        };
+        )
+        .bind(limit)
+        .fetch_all(st.pool())
+        .await
+    };
     match rows {
         Ok(rows) => {
             let items: Vec<Value> = rows

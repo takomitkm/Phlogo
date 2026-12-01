@@ -50,7 +50,11 @@ pub fn should_overwrite(existing: Option<&PerTagHealth>, incoming: &NormalizedCh
 
 /// Cross-tag merge: alive iff ANY tag reported alive within the window
 /// (`node_alive_check_window_minutes`, default 240).
-pub fn cross_tag_alive(snapshots: &[PerTagHealth], window_minutes: i64, now: DateTime<Utc>) -> bool {
+pub fn cross_tag_alive(
+    snapshots: &[PerTagHealth],
+    window_minutes: i64,
+    now: DateTime<Utc>,
+) -> bool {
     let cutoff = now - chrono::Duration::minutes(window_minutes);
     snapshots
         .iter()

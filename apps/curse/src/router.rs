@@ -1,5 +1,6 @@
 //! Router assembly (mirrors `cmd/server/main.go` dispatch tree).
 use axum::{
+    extract::DefaultBodyLimit,
     http::{header, StatusCode},
     middleware,
     response::IntoResponse,
@@ -66,6 +67,15 @@ pub fn build(cfg: Config) -> Router {
         .route("/fetch/trigger", post(fetch_trigger::trigger))
         .route("/check/trigger", post(check_trigger::trigger))
         .route("/sources", get(source::list).post(source::create))
+        // Static route is registered BEFORE `/sources/:id` on purpose: a multipart
+        // upload must not be routed to the get/patch/delete-by-id handler.
+        .route(
+            "/sources/upload",
+            // Body limit is the FIELD cap plus headroom for multipart boundaries/headers,
+            // so the handler's own 10 MiB check (which yields a clear 413 message) is
+            // reachable rather than being pre-empted by axum's terse body-limit 413.
+            post(source::upload).layer(DefaultBodyLimit::max(source::MAX_UPLOAD_BYTES + 64 * 1024)),
+        )
         .route(
             "/sources/:id",
             get(source::get)
@@ -112,10 +122,7 @@ pub fn build(cfg: Config) -> Router {
                 .patch(sponsor_admin::update)
                 .delete(sponsor_admin::delete),
         )
-        .route(
-            "/format-configs",
-            get(format_config::list),
-        )
+        .route("/format-configs", get(format_config::list))
         .route(
             "/format-configs/:format",
             get(format_config::get).put(format_config::update),
@@ -124,10 +131,7 @@ pub fn build(cfg: Config) -> Router {
         // P0-01: matrix-enforcing auth (fail-closed AdminOnly for unmatched routes).
         // Applied AFTER with_state so the middleware stack isn't reset by the
         // state remap (axum 0.7 quirk observed: layer-then-with_state dropped it).
-        .layer(middleware::from_fn_with_state(
-            auth,
-            require_api_auth,
-        ));
+        .layer(middleware::from_fn_with_state(auth, require_api_auth));
 
     Router::new()
         .route("/health", get(health))

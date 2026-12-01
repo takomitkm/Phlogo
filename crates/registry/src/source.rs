@@ -58,9 +58,10 @@ impl SourceService {
         identifier: Option<&str>,
         info: Option<&str>,
         content: Option<&str>,
+        interval_minutes: Option<i32>,
     ) -> anyhow::Result<Option<SourceRow>> {
         self.repo
-            .update(id, status, identifier, info, content)
+            .update(id, status, identifier, info, content, interval_minutes)
             .await
     }
 

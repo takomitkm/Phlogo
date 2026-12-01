@@ -2,7 +2,7 @@
 use crate::types::{CheckResult, InitialResult};
 use crate::{
     cross_tag_alive, health_from_result, normalize, reconcile, should_overwrite,
-    snapshot_from_result, NormalizeContext, NodeHealth,
+    snapshot_from_result, NodeHealth, NormalizeContext,
 };
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use uuid::Uuid;
@@ -22,7 +22,9 @@ fn ctx(tag: &str, at: DateTime<Utc>) -> NormalizeContext {
 fn result(node: Uuid, latency: i32) -> CheckResult {
     CheckResult {
         internal_node_id: node,
-        initial: InitialResult { latency_ms: latency },
+        initial: InitialResult {
+            latency_ms: latency,
+        },
         deep: None,
     }
 }
@@ -48,12 +50,18 @@ fn late_result_does_not_overwrite_newer_snapshot() {
     let n = Uuid::new_v4();
     let newer = snapshot_from_result(&normalize(&[result(n, 50)], &ctx("a", t(10)))[0]);
     let late = normalize(&[result(n, 70)], &ctx("a", t(0)))[0].clone();
-    assert!(!should_overwrite(Some(&newer), &late), "late result must be dropped");
+    assert!(
+        !should_overwrite(Some(&newer), &late),
+        "late result must be dropped"
+    );
     assert_eq!(newer.health, NodeHealth::Alive);
 
     let older = snapshot_from_result(&normalize(&[result(n, 50)], &ctx("a", t(0)))[0]);
     let fresh = normalize(&[result(n, 70)], &ctx("a", t(10)))[0].clone();
-    assert!(should_overwrite(Some(&older), &fresh), "newer result must overwrite");
+    assert!(
+        should_overwrite(Some(&older), &fresh),
+        "newer result must overwrite"
+    );
     // First-ever write always wins.
     assert!(should_overwrite(None, &fresh));
 }
@@ -72,7 +80,11 @@ fn partial_and_duplicate_and_reconnect() {
     let out = normalize(&raw, &ctx("default", t(0)));
     let (dedup, unreported) = reconcile(&submitted, &out);
     assert_eq!(dedup.len(), 3, "duplicates collapse to one per node");
-    assert_eq!(unreported, vec![submitted[3], submitted[4]], "unreported nodes surfaced");
+    assert_eq!(
+        unreported,
+        vec![submitted[3], submitted[4]],
+        "unreported nodes surfaced"
+    );
     let dead = dedup.iter().find(|r| r.node_id == submitted[2]).unwrap();
     assert_eq!(health_from_result(dead), NodeHealth::Dead);
 }

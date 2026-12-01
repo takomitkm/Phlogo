@@ -14,6 +14,10 @@ pub struct SourceRow {
     pub status: String,
     pub ignore_dead: bool,
     pub fetch_policy: String,
+    /// Per-source fetch cadence in minutes. NULL = use the global `fetch_interval_minutes`.
+    pub interval_minutes: Option<i32>,
+    /// When the scheduler last DISPATCHED a fetch for this source (migration 0017).
+    pub last_fetched_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

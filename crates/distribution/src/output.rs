@@ -95,7 +95,10 @@ pub fn singbox_json(template_json: &str, nodes: &[OutputNode]) -> String {
         if typ == "selector" || typ == "urltest" {
             let mut ob = ob.clone();
             if let Some(m) = ob.as_object_mut() {
-                m.insert("outbounds".into(), json!(usable.iter().map(|n| n.name.clone()).collect::<Vec<_>>()));
+                m.insert(
+                    "outbounds".into(),
+                    json!(usable.iter().map(|n| n.name.clone()).collect::<Vec<_>>()),
+                );
             }
             kept.push(ob);
         } else {
@@ -109,10 +112,16 @@ pub fn singbox_json(template_json: &str, nodes: &[OutputNode]) -> String {
     root.to_string()
 }
 
-/// Base64 of the plain subscription text (`scheme://...` lines).
-pub fn base64_subs(links: &[String]) -> String {
+/// Base64 of the plain subscription text (`scheme://...` lines), joined by the
+/// configured separator. The default `"\n"` is kept for callers without an override.
+pub fn base64_subs_with_separator(links: &[String], separator: &str) -> String {
     use base64::Engine;
-    base64::engine::general_purpose::STANDARD.encode(links.join("\n"))
+    base64::engine::general_purpose::STANDARD.encode(links.join(separator))
+}
+
+/// Base64 with the historical `"\n"` separator (wrapper kept for existing callers).
+pub fn base64_subs(links: &[String]) -> String {
+    base64_subs_with_separator(links, "\n")
 }
 
 /// Default minimal clash template (kept in-process; template files come from config in P7).
@@ -317,15 +326,20 @@ fn server_ports_of(v: &Value) -> Value {
         Value::String(s) => s.split(',').map(|p| p.trim().to_string()).collect(),
         other => vec![other.to_string()],
     };
-    let parts: Vec<String> = raw
-        .iter()
-        .filter_map(|p| normalize_port_range(p))
-        .collect();
+    let parts: Vec<String> = raw.iter().filter_map(|p| normalize_port_range(p)).collect();
     json!(parts)
 }
 
 /// Protocols whose sing-box outbound has **no** `tls` block.
-const SINGBOX_NO_TLS: &[&str] = &["shadowsocks", "ss", "snell", "socks", "socks5", "http", "https"];
+const SINGBOX_NO_TLS: &[&str] = &[
+    "shadowsocks",
+    "ss",
+    "snell",
+    "socks",
+    "socks5",
+    "http",
+    "https",
+];
 
 /// Protocols whose sing-box outbound is a **deprecated** shape without
 /// `server`/`server_port` (sing-box 1.11 deprecated the wireguard outbound; it
@@ -396,10 +410,7 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
                 // `obfs-password` carries the password; sing-box splits them into
                 // obfs.type + obfs.password.
                 let pw = ob.remove("obfs-password").unwrap_or(Value::Null);
-                ob.insert(
-                    "obfs".into(),
-                    json!({"type": v, "password": pw}),
-                );
+                ob.insert("obfs".into(), json!({"type": v, "password": pw}));
             } else {
                 ob.remove("obfs-password");
             }
@@ -422,7 +433,8 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
                 ob.insert("hop_interval".into(), duration_secs(&v));
             }
         }
-        "tuic" => {            if let Some(v) = ob.remove("congestion-controller") {
+        "tuic" => {
+            if let Some(v) = ob.remove("congestion-controller") {
                 ob.insert("congestion_control".into(), v);
             }
             if let Some(v) = ob.remove("udp-relay-mode") {
@@ -446,7 +458,10 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
                     Value::Object(m) => m
                         .iter()
                         .map(|(k, v)| {
-                            let val = v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string());
+                            let val = v
+                                .as_str()
+                                .map(str::to_string)
+                                .unwrap_or_else(|| v.to_string());
                             format!("{k}={val}")
                         })
                         .collect::<Vec<_>>()
@@ -527,14 +542,12 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
                     .and_then(|v| v.as_str())
                     .map(str::to_string);
                 let headers = ws.as_ref().and_then(|w| w.get("headers")).cloned();
-                let host = headers
-                    .as_ref()
-                    .and_then(|h| {
-                        h.get("Host")
-                            .or_else(|| h.get("host"))
-                            .and_then(|v| v.as_str())
-                            .map(str::to_string)
-                    });
+                let host = headers.as_ref().and_then(|h| {
+                    h.get("Host")
+                        .or_else(|| h.get("host"))
+                        .and_then(|v| v.as_str())
+                        .map(str::to_string)
+                });
                 let mut t = json!({"type": "ws"});
                 if let Some(p) = path {
                     t["path"] = json!(p);
@@ -574,24 +587,79 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
     }
 
     for k in [
-        "udp", "alterId", "cipher",
-        "network", "ws-opts", "grpc-opts", "http-opts", "reality-opts", "servername", "alpn",
-        "tls", "fingerprint", "mport", "smux", "plugin", "underlying-proxy", "ip-version",
+        "udp",
+        "alterId",
+        "cipher",
+        "network",
+        "ws-opts",
+        "grpc-opts",
+        "http-opts",
+        "reality-opts",
+        "servername",
+        "alpn",
+        "tls",
+        "fingerprint",
+        "mport",
+        "smux",
+        "plugin",
+        "underlying-proxy",
+        "ip-version",
         // mihomo-only knobs with no sing-box counterpart
-        "protocol", "ech-opts", "ca", "ca-str", "cwnd", "udp-mtu", "reduce-rtt",
-        "request-timeout", "disable-sni", "max-udp-relay-packet-size", "fast-open",
-        "max-open-streams", "recv-window-conn", "recv-window", "disable-mtu-discovery",
-        "max-datagram-frame-size", "udp-over-stream", "udp-over-stream-version",
-        "initial-stream-receive-window", "max-stream-receive-window",
-        "initial-connection-receive-window", "max-connection-receive-window",
-        "idle-session-check-interval", "idle-session-timeout", "min-idle-session",
-        "client-metadata", "persistent-keepalive", "remote-dns-resolve",
-        "refresh-server-ip-interval", "amnezia-wg-option", "jc", "jmin", "jmax",
-        "s1", "s2", "h1", "h2", "h3", "h4", "ip", "ipv6",
+        "protocol",
+        "ech-opts",
+        "ca",
+        "ca-str",
+        "cwnd",
+        "udp-mtu",
+        "reduce-rtt",
+        "request-timeout",
+        "disable-sni",
+        "max-udp-relay-packet-size",
+        "fast-open",
+        "max-open-streams",
+        "recv-window-conn",
+        "recv-window",
+        "disable-mtu-discovery",
+        "max-datagram-frame-size",
+        "udp-over-stream",
+        "udp-over-stream-version",
+        "initial-stream-receive-window",
+        "max-stream-receive-window",
+        "initial-connection-receive-window",
+        "max-connection-receive-window",
+        "idle-session-check-interval",
+        "idle-session-timeout",
+        "min-idle-session",
+        "client-metadata",
+        "persistent-keepalive",
+        "remote-dns-resolve",
+        "refresh-server-ip-interval",
+        "amnezia-wg-option",
+        "jc",
+        "jmin",
+        "jmax",
+        "s1",
+        "s2",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "ip",
+        "ipv6",
         // wireguard: sing-box's deprecated outbound has no `reserved`/`peers` shape
-        "reserved", "peers", "public-key", "pre-shared-key", "allowed-ips",
-        "mtu", "workers", "system-interface", "interface-name", "local-address",
-        "gso", "peer-public-key", "pre-shared-key",
+        "reserved",
+        "peers",
+        "public-key",
+        "pre-shared-key",
+        "allowed-ips",
+        "mtu",
+        "workers",
+        "system-interface",
+        "interface-name",
+        "local-address",
+        "gso",
+        "peer-public-key",
+        "pre-shared-key",
     ] {
         ob.remove(k);
     }
@@ -644,7 +712,11 @@ pub fn singbox_outbound_from_clash(payload: &Value, name: &str) -> Option<Value>
 }
 
 /// Convenience: name all selected nodes with the default template.
-pub fn name_all(selected: &[SelectedNode], thresholds: &GradeThresholds, unlock: &str) -> Vec<String> {
+pub fn name_all(
+    selected: &[SelectedNode],
+    thresholds: &GradeThresholds,
+    unlock: &str,
+) -> Vec<String> {
     selected
         .iter()
         .map(|s| {
@@ -661,7 +733,11 @@ mod output_tests {
 
     fn node(name: &str, region: &str, score: f64, seq: usize) -> OutputNode {
         let selected = SelectedNode {
-            candidate: Candidate { id: name.into(), region: region.into(), score },
+            candidate: Candidate {
+                id: name.into(),
+                region: region.into(),
+                score,
+            },
             seq_no: seq,
             seq_id: format!("{}{:02}", region.to_lowercase(), seq),
         };
@@ -698,7 +774,10 @@ mod output_tests {
             out.matches("🇭🇰").count() + out.matches("🇯🇵").count() >= 4,
             "names appear in groups"
         );
-        assert!(out.contains("mixed-port: 7890"), "template structure preserved");
+        assert!(
+            out.contains("mixed-port: 7890"),
+            "template structure preserved"
+        );
         assert!(out.contains("MATCH,AUTO"), "rules preserved");
     }
 
@@ -709,24 +788,49 @@ mod output_tests {
         let out = singbox_json(DEFAULT_SINGBOX_TEMPLATE, &nodes);
         let v: Value = serde_json::from_str(&out).unwrap();
         let obs = v["outbounds"].as_array().unwrap();
-        let direct = obs.iter().find(|o| o["type"] == "direct").expect("preserved");
+        let direct = obs
+            .iter()
+            .find(|o| o["type"] == "direct")
+            .expect("preserved");
         assert!(direct.get("clash-params").is_none());
-        let trojan = obs.iter().find(|o| o["type"] == "trojan").expect("node added");
-        assert!(trojan["server_port"].is_u64(), "sing-box uses server_port, got {trojan}");
+        let trojan = obs
+            .iter()
+            .find(|o| o["type"] == "trojan")
+            .expect("node added");
+        assert!(
+            trojan["server_port"].is_u64(),
+            "sing-box uses server_port, got {trojan}"
+        );
         assert!(trojan["tls"]["server_name"] == "HK.example.com");
         let selector = obs.iter().find(|o| o["type"] == "selector").unwrap();
-        assert_eq!(selector["outbounds"].as_array().unwrap().len(), 1, "selector filled");
+        assert_eq!(
+            selector["outbounds"].as_array().unwrap().len(),
+            1,
+            "selector filled"
+        );
         let urltest = obs.iter().find(|o| o["type"] == "urltest").unwrap();
-        assert_eq!(urltest["outbounds"].as_array().unwrap().len(), 1, "urltest filled");
+        assert_eq!(
+            urltest["outbounds"].as_array().unwrap().len(),
+            1,
+            "urltest filled"
+        );
     }
 
     /// Base64 roundtrip.
     #[test]
     fn base64_roundtrip() {
-        let links = vec!["trojan://pw@a.example.com:443".to_string(), "trojan://pw@b.example.com:443".to_string()];
+        let links = vec![
+            "trojan://pw@a.example.com:443".to_string(),
+            "trojan://pw@b.example.com:443".to_string(),
+        ];
         let enc = base64_subs(&links);
         use base64::Engine;
-        let dec = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(&enc).unwrap()).unwrap();
+        let dec = String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(&enc)
+                .unwrap(),
+        )
+        .unwrap();
         assert_eq!(dec, links.join("\n"));
     }
 
@@ -736,7 +840,10 @@ mod output_tests {
         let n = node("hk1", "HK", 0.9, 1);
         assert!(n.clash_proxy.get("port").is_some(), "clash uses port");
         assert!(n.clash_proxy.get("server_port").is_none());
-        assert!(n.singbox_outbound.get("server_port").is_some(), "singbox uses server_port");
+        assert!(
+            n.singbox_outbound.get("server_port").is_some(),
+            "singbox uses server_port"
+        );
         assert!(n.singbox_outbound.get("port").is_none());
     }
 
@@ -782,7 +889,10 @@ mod output_tests {
             "cipher": "aes-256-gcm", "password": "sp"
         });
         let sb = singbox_outbound_from_clash(&ss, "s").expect("supported protocol");
-        assert_eq!(sb["method"], "aes-256-gcm", "clash cipher -> sing-box method");
+        assert_eq!(
+            sb["method"], "aes-256-gcm",
+            "clash cipher -> sing-box method"
+        );
         assert_eq!(sb["password"], "sp");
         assert!(sb.get("cipher").is_none());
     }
@@ -818,7 +928,10 @@ mod output_tests {
         assert_eq!(sb["tls"]["utls"]["enabled"], true);
         assert_eq!(sb["tls"]["utls"]["fingerprint"], "ios");
         assert_eq!(sb["flow"], "xtls-rprx-vision", "vision flow must survive");
-        assert!(sb.get("client-fingerprint").is_none(), "clash key must be consumed");
+        assert!(
+            sb.get("client-fingerprint").is_none(),
+            "clash key must be consumed"
+        );
     }
 
     /// Protocol gaps closed in S54 — every field below was found by validating
@@ -839,7 +952,10 @@ mod output_tests {
             serde_json::json!(["60000:65530"]),
             "mihomo '60000-65530' -> sing-box array with colon ranges"
         );
-        assert_eq!(sb["hop_interval"], "30s", "mihomo seconds -> sing-box duration string");
+        assert_eq!(
+            sb["hop_interval"], "30s",
+            "mihomo seconds -> sing-box duration string"
+        );
         assert_eq!(sb["up_mbps"], 100, "'100 Mbps' -> integer Mbps");
         assert_eq!(sb["down_mbps"], 200);
         assert_eq!(sb["obfs"]["type"], "salamander");
@@ -857,7 +973,10 @@ mod output_tests {
         let sb = singbox_outbound_from_clash(&payload, "t").expect("tuic");
         assert_eq!(sb["congestion_control"], "cubic");
         assert_eq!(sb["udp_relay_mode"], "native");
-        assert_eq!(sb["heartbeat"], "10000ms", "mihomo int ms -> sing-box duration");
+        assert_eq!(
+            sb["heartbeat"], "10000ms",
+            "mihomo int ms -> sing-box duration"
+        );
     }
 
     #[test]
@@ -868,7 +987,10 @@ mod output_tests {
             "plugin": "obfs", "plugin-opts": {"mode": "http", "host": "x.com"}
         });
         let sb = singbox_outbound_from_clash(&payload, "s").expect("ss");
-        assert_eq!(sb["type"], "shadowsocks", "sing-box has no 'ss' outbound type");
+        assert_eq!(
+            sb["type"], "shadowsocks",
+            "sing-box has no 'ss' outbound type"
+        );
         assert_eq!(sb["method"], "aes-256-gcm");
         assert!(
             sb["plugin_opts"].is_string(),

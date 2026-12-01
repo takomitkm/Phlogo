@@ -1,0 +1,13 @@
+# CI-only overlay for TASK CARD 05: reach the HOST-side mock liveness checker.
+# The private ghcr.io/miaokobot/miaospeed image cannot be pulled in CI, so the
+# single external peer is substituted by scripts/ci/subscription_loop.py mock-checker
+# listening on 127.0.0.1:65432 of the runner. Everything else (API, worker,
+# PostgreSQL, Apalis queue DB) is the real deploy topology.
+services:
+  worker:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      # Rebuilding the fingerprint-v2 index is irrelevant to this scenario and only
+      # adds startup time; the production path is still exercised by the docker job.
+      PHLOGO_FINGERPRINT_V2_REBUILD: "0"

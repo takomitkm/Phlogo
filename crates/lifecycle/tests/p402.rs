@@ -15,7 +15,12 @@ async fn setup() -> Option<PgPool> {
 async fn new_source(pool: &PgPool) -> Uuid {
     let repo = database::SourceRepository { pool: pool.clone() };
     let (id, _) = repo
-        .create_dedup("subscribe", "", "", &format!("https://x/{}", Uuid::new_v4()))
+        .create_dedup(
+            "subscribe",
+            "",
+            "",
+            &format!("https://x/{}", Uuid::new_v4()),
+        )
         .await
         .unwrap();
     id
@@ -36,12 +41,14 @@ async fn make_node(pool: &PgPool) -> Uuid {
 }
 
 async fn link(pool: &PgPool, node: Uuid, source: Uuid) {
-    sqlx::query("INSERT INTO node_sources (node_id,source_id) VALUES ($1,$2) ON CONFLICT DO NOTHING")
-        .bind(node)
-        .bind(source)
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO node_sources (node_id,source_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+    )
+    .bind(node)
+    .bind(source)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 fn t(offset_min: i64) -> DateTime<Utc> {
@@ -53,24 +60,28 @@ fn t(offset_min: i64) -> DateTime<Utc> {
 /// Acceptance A: per-tag independence — (N,A)=Alive and (N,B)=Dead coexist.
 #[tokio::test]
 async fn per_tag_health_independent() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let n = make_node(&pool).await;
-    upsert_node_status(&pool, n, "a", "alive", t(10)).await.unwrap();
-    upsert_node_status(&pool, n, "b", "dead", t(10)).await.unwrap();
-    let ha: String = sqlx::query_scalar(
-        "SELECT health FROM node_status WHERE node_id=$1 AND checker_tag='a'",
-    )
-    .bind(n)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let hb: String = sqlx::query_scalar(
-        "SELECT health FROM node_status WHERE node_id=$1 AND checker_tag='b'",
-    )
-    .bind(n)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    upsert_node_status(&pool, n, "a", "alive", t(10))
+        .await
+        .unwrap();
+    upsert_node_status(&pool, n, "b", "dead", t(10))
+        .await
+        .unwrap();
+    let ha: String =
+        sqlx::query_scalar("SELECT health FROM node_status WHERE node_id=$1 AND checker_tag='a'")
+            .bind(n)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let hb: String =
+        sqlx::query_scalar("SELECT health FROM node_status WHERE node_id=$1 AND checker_tag='b'")
+            .bind(n)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(ha, "alive");
     assert_eq!(hb, "dead");
 }
@@ -78,14 +89,18 @@ async fn per_tag_health_independent() {
 /// Acceptance B: unreachable (dead) node keeps its source mappings and its row.
 #[tokio::test]
 async fn unreachable_node_keeps_source_mapping() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let s1 = new_source(&pool).await;
     let s2 = new_source(&pool).await;
     let n = make_node(&pool).await;
     link(&pool, n, s1).await;
     link(&pool, n, s2).await;
 
-    upsert_node_status(&pool, n, "a", "dead", t(0)).await.unwrap();
+    upsert_node_status(&pool, n, "a", "dead", t(0))
+        .await
+        .unwrap();
 
     let maps: i64 = sqlx::query_scalar("SELECT count(*) FROM node_sources WHERE node_id=$1")
         .bind(n)
@@ -105,30 +120,36 @@ async fn unreachable_node_keeps_source_mapping() {
 /// cleanup cycle retires then deletes, and check history goes with it.
 #[tokio::test]
 async fn orphan_detection_and_retention() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let a = new_source(&pool).await;
     let n = make_node(&pool).await;
     link(&pool, n, a).await;
-    upsert_node_status(&pool, n, "a", "alive", t(0)).await.unwrap();
+    upsert_node_status(&pool, n, "a", "alive", t(0))
+        .await
+        .unwrap();
 
     // Lose the last mapping -> Orphaned (node still exists).
     let mut tx = pool.begin().await.unwrap();
-    let removed = sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
-        .bind(a)
-        .fetch_all(&mut *tx)
-        .await
-        .unwrap();
+    let removed =
+        sqlx::query_scalar("DELETE FROM node_sources WHERE source_id=$1 RETURNING node_id")
+            .bind(a)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
     for node_id in &removed {
-        lifecycle::ops::mark_orphaned_if_lonely(&mut tx, *node_id).await.unwrap();
+        lifecycle::ops::mark_orphaned_if_lonely(&mut tx, *node_id)
+            .await
+            .unwrap();
     }
     tx.commit().await.unwrap();
-    let (membership, orphaned_at): (String, Option<DateTime<Utc>>) = sqlx::query_as(
-        "SELECT membership, orphaned_at FROM nodes WHERE id=$1",
-    )
-    .bind(n)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let (membership, orphaned_at): (String, Option<DateTime<Utc>>) =
+        sqlx::query_as("SELECT membership, orphaned_at FROM nodes WHERE id=$1")
+            .bind(n)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(membership, "Orphaned");
     assert!(orphaned_at.is_some(), "orphaned_at must be recorded");
     let still_there: i64 = sqlx::query_scalar("SELECT count(*) FROM nodes WHERE id=$1")
@@ -145,7 +166,10 @@ async fn orphan_detection_and_retention() {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(membership2, "Orphaned", "fresh orphan stays within retention");
+    assert_eq!(
+        membership2, "Orphaned",
+        "fresh orphan stays within retention"
+    );
     assert_eq!(report.retired, 0, "no fresh orphan qualifies");
 
     // Backdate beyond retention -> one cleanup tick retires AND deletes (same cycle),
@@ -156,7 +180,10 @@ async fn orphan_detection_and_retention() {
         .await
         .unwrap();
     let report = run_cleanup_cycle(&pool).await.unwrap();
-    assert!(report.retired >= 1 || report.deleted >= 1, "cycle must act on the backdated orphan");
+    assert!(
+        report.retired >= 1 || report.deleted >= 1,
+        "cycle must act on the backdated orphan"
+    );
     let gone: i64 = sqlx::query_scalar("SELECT count(*) FROM nodes WHERE id=$1")
         .bind(n)
         .fetch_one(&pool)
@@ -174,13 +201,19 @@ async fn orphan_detection_and_retention() {
 /// Cross-tag alive map honors the window (in-window dead only -> false; any alive -> true).
 #[tokio::test]
 async fn cross_tag_map_window() {
-    let Some(pool) = setup().await else { return; };
+    let Some(pool) = setup().await else {
+        return;
+    };
     let n = make_node(&pool).await;
-    upsert_node_status(&pool, n, "a", "dead", t(-10)).await.unwrap();
+    upsert_node_status(&pool, n, "a", "dead", t(-10))
+        .await
+        .unwrap();
     let m = cross_tag_alive_map(&pool, 240).await.unwrap();
     assert_eq!(m.get(&n), Some(&false), "in-window dead only => false");
 
-    upsert_node_status(&pool, n, "b", "alive", t(-5)).await.unwrap();
+    upsert_node_status(&pool, n, "b", "alive", t(-5))
+        .await
+        .unwrap();
     let m = cross_tag_alive_map(&pool, 240).await.unwrap();
     assert_eq!(m.get(&n), Some(&true), "any in-window alive => true");
 }

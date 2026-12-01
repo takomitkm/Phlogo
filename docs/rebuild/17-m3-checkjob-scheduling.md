@@ -545,6 +545,33 @@ workspace `rustfmt --check` + `clippy --all-targets -- -D warnings` **0**。迁�
 `TESTDB_LEFT` 计数必须为 0**，S73 修掉了「内联长链尾部不执行却 EXIT=0」的假通过），生产
 `phlogo_jobs` 零接触。
 
+### 10.6 幂等键绑定请求摘要（M3.1-4，迁移 0016）
+
+**缺陷**：M3.1-2 让 `idempotency_key` 逐字成为 period label（`manual-<key>`），run_id 按 label 派生，
+所以同 key 的所有请求都落到同一批 run 行。这带来一个欺骗性漏洞：调用方用 key `K` 先触发节点 `[A,B]`、
+再用**同一个 K** 触发 `[C,D]`，服务端不会报错——第二次的节点被「行已存在」的认领逻辑静默忽略，
+但 API 仍回 202，调用方以为新请求已入队（实际测的还是旧的 A、B）。
+
+**修法（三项裁定）**：
+
+1. **fingerprint 范围 = `node_ids` + `batch_size`**。`node_ids` 先排序再 sha256（顺序无关）；
+   `batch_size` 参与哈希是因为它改变分批边界（从而改变 run_id 集合）。
+2. **存在 `check_runs.request_fingerprint` 新列**（迁移 0016）。NULL = 「没记录过」（周期调度建的行、
+   或升级前的历史行），对任何请求放行 ⇒ 升级不作废旧触发。
+   > **NULL 行不被回填**：`INSERT ... ON CONFLICT DO NOTHING` 遇到已存在的 NULL 行时跳过、不盖章。
+   > 因此迁移前就用过的 key 永久保持 NULL ⇒ **永久不受 409 约束**（同 key 换内容仍放行）。这是
+   > 「NULL 兼容历史行」裁定的明确后果：兼容性优先于「老 key 也强制」。若要让老 key 也受约束，需
+   > 改成 `ON CONFLICT ... DO UPDATE SET request_fingerprint=... WHERE request_fingerprint IS NULL`，
+   > 但那会让升级当天的在途旧 key 突然变 409 —— 本轮按裁定不改。
+3. **冲突时机 = 整个请求 409，零 push**。`trigger_check_batch_checked` 在**任何** `storage.push` 之前
+   用一条 `INSERT ... ON CONFLICT DO NOTHING ... RETURNING` 把 fingerprint 原子盖到所有 batch 行上，
+   再一条 SQL 查有无「非空且不等于本次」的行：有 → 抛 `RequestConflictError` → API 映射 **409**；
+   无 → 正常 push。并发时「先写者赢」，后到者被检出冲突。若本次请求新增了行但随后检出冲突，
+   只删自己刚插入的行（`RETURNING` 记录），绝不碰造成冲突的旧行。
+
+**关键不变量**：重发**相同**内容仍走恢复路径（202 / `duplicate_batches`），只有内容**不同**才 409。
+旧的无指纹包装 `trigger_check_batch` 保留原签名（周期调度与既有测试零改动，fp=None ⇒ 不校验不写）。
+
 ## 11. 遗留
 
 1. **增量测活**（只测新/变过的节点）、连续失败降级、评分接入（M5）未做——裁定明确不混入 M3。
@@ -566,8 +593,12 @@ workspace `rustfmt --check` + `clippy --all-targets -- -D warnings` **0**。迁�
    apalis 孤儿窗口 300s（`APALIS_ORPHAN_REENQUEUE_SECS`，我们**显式设置**而非依赖默认）与
    `APALIS_KEEP_ALIVE_SECS=30`。其中「timeout < 租约 < 孤儿窗口」由**编译期断言**强制；改任何一个
    都会先编译失败，再谈运行行为。
-7. **幂等键未绑定请求摘要**：同 key 配不同 `node_ids`/`batch_size` 不报错、也不区分；后续应为
-   `manual-<key>` 保存请求 fingerprint 并在不匹配时拒绝（412/409）。
+7. **幂等键绑定请求摘要已实现（M3.1-4，迁移 0016）**：不再有「同 key 不同内容静默吞掉」的缺陷——
+   新建的 key 在第一次使用时把 `node_ids`（排序规范化）+ `batch_size` 的 sha256 原子写到该 key 的每行，
+   同 key 不同内容 → **409 Conflict**，且在任何 push 之前就拒绝（全有或全无）；重发相同内容仍是
+   202/`duplicate_batches`。兼容：迁移前已存在的行（指纹 NULL）对任何请求放行、且不会被回填盖章
+   ——即**老 key 永久不受 409 约束**，这是「NULL 兼容历史行」裁定的明确后果（见 §10.6）。
+   验收见 `request_fingerprint`（纯函数）与 `idempotency_key_binds_request_fingerprint`（DB）。
 8. **投递侧死行需要运维清理**（S80 实测）：校机 dev 库里有 44 行「过期 `dispatching` +
    `status='started'`」且队列里无对应 job —— 永远不会被认领、也永远不会变终态。节点不受影响
    （见 §10.4.4），但这些行是噪声。清理方式（运维 SQL / 定期任务 / 迁移）待定。

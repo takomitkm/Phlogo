@@ -9,7 +9,13 @@ use app_config::Config;
 async fn spawn() -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = curse::router::build(Config::default());
+    let mut cfg = Config::default();
+    // Wire the test DB: Config::default() hard-codes a DSN that only matches the
+    // dev database, so on a fresh DB the server reads an empty/other database.
+    if let Ok(dsn) = std::env::var("DATABASE_URL") {
+        cfg.database.dsn = dsn;
+    }
+    let app = curse::router::build(cfg);
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,
@@ -75,8 +81,15 @@ async fn login_limit_triggers_then_recovers() {
 async fn health_not_throttled() {
     let addr = spawn().await;
     for _ in 0..15 {
-        let st = raw_request(addr, &format!("GET /health HTTP/1.1\r\nHost: {addr}\r\n\r\n")).await;
-        assert_eq!(st, 200, "/health must stay 200 under login-threshold traffic");
+        let st = raw_request(
+            addr,
+            &format!("GET /health HTTP/1.1\r\nHost: {addr}\r\n\r\n"),
+        )
+        .await;
+        assert_eq!(
+            st, 200,
+            "/health must stay 200 under login-threshold traffic"
+        );
     }
 }
 
@@ -103,7 +116,10 @@ async fn xff_cannot_bypass() {
         statuses[10], 429,
         "the 11th attempt must be throttled even though it carried a fresh X-Forwarded-For"
     );
-    assert_eq!(statuses[12], 429, "throttling must persist beyond the threshold");
+    assert_eq!(
+        statuses[12], 429,
+        "throttling must persist beyond the threshold"
+    );
 }
 
 /// Concurrent hammering: all responses valid, at least one 429, no panics/hangs.

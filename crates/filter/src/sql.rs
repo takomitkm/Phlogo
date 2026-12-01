@@ -247,9 +247,7 @@ pub fn to_sql(node: &FilterNode, checker_tag: &str) -> (String, Vec<SqlParam>) {
 /// The unlock/streaming branches are preserved for whitelist compatibility; there is
 /// no `node_streaming` table yet, so callers keep memory evaluation for those leaves.
 pub fn to_search_sql(node: &FilterNode) -> (String, Vec<SqlParam>) {
-    let mut c = Compiler {
-        params: Vec::new(),
-    };
+    let mut c = Compiler { params: Vec::new() };
     let where_clause = c.compile_view(node);
     (where_clause, c.params)
 }

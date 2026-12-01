@@ -54,11 +54,21 @@ async fn check_persistence_idempotent_and_metrics_roundtrip() {
                 serde_json::json!({"ip": "1.2.3.4"}),
             )),
         },
-        CheckResultRow { node_id: n2, latency_ms: -1, deep: None },
-        CheckResultRow { node_id: n3, latency_ms: 80, deep: None },
+        CheckResultRow {
+            node_id: n2,
+            latency_ms: -1,
+            deep: None,
+        },
+        CheckResultRow {
+            node_id: n3,
+            latency_ms: 80,
+            deep: None,
+        },
     ];
 
-    let inserted = persist_check_run(&pool, run, "default", Some(t(0)), &rows, &[]).await.unwrap();
+    let inserted = persist_check_run(&pool, run, "default", Some(t(0)), &rows, &[])
+        .await
+        .unwrap();
     assert_eq!(inserted, 3);
 
     let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM check_runs WHERE id=$1")
@@ -67,25 +77,30 @@ async fn check_persistence_idempotent_and_metrics_roundtrip() {
         .await
         .unwrap();
     assert_eq!(runs, 1);
-    let results: i64 = sqlx::query_scalar("SELECT count(*) FROM node_check_results WHERE check_run_id=$1")
-        .bind(run)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let results: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM node_check_results WHERE check_run_id=$1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(results, 3);
-    let statuses: i64 = sqlx::query_scalar("SELECT count(*) FROM node_status WHERE checker_tag='default'")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let statuses: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM node_status WHERE checker_tag='default'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
 
     // Idempotent re-run with the same run_id: counts unchanged.
-    let again = persist_check_run(&pool, run, "default", Some(t(0)), &rows, &[]).await.unwrap();
-    assert_eq!(again, 0, "second delivery must insert nothing");
-    let results2: i64 = sqlx::query_scalar("SELECT count(*) FROM node_check_results WHERE check_run_id=$1")
-        .bind(run)
-        .fetch_one(&pool)
+    let again = persist_check_run(&pool, run, "default", Some(t(0)), &rows, &[])
         .await
         .unwrap();
+    assert_eq!(again, 0, "second delivery must insert nothing");
+    let results2: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM node_check_results WHERE check_run_id=$1")
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(results2, results, "re-run must not duplicate rows");
 
     // Metrics roundtrip.
@@ -144,9 +159,13 @@ async fn node_status_late_write_no_overwrite() {
         return;
     };
     let n = make_node(&pool).await;
-    upsert_node_status(&pool, n, "default", "alive", t(10)).await.unwrap();
+    upsert_node_status(&pool, n, "default", "alive", t(10))
+        .await
+        .unwrap();
     // Late write at T+0 must lose against T+10.
-    upsert_node_status(&pool, n, "default", "dead", t(0)).await.unwrap();
+    upsert_node_status(&pool, n, "default", "dead", t(0))
+        .await
+        .unwrap();
     let (health, last): (String, DateTime<Utc>) = sqlx::query_as(
         "SELECT health, last_checked_at FROM node_status WHERE node_id=$1 AND checker_tag='default'",
     )
@@ -154,11 +173,16 @@ async fn node_status_late_write_no_overwrite() {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(health, "alive", "late write must not downgrade the snapshot");
+    assert_eq!(
+        health, "alive",
+        "late write must not downgrade the snapshot"
+    );
     assert_eq!(last, t(10));
 
     // A newer write still wins.
-    upsert_node_status(&pool, n, "default", "dead", t(20)).await.unwrap();
+    upsert_node_status(&pool, n, "default", "dead", t(20))
+        .await
+        .unwrap();
     let (health2, last2): (String, DateTime<Utc>) = sqlx::query_as(
         "SELECT health, last_checked_at FROM node_status WHERE node_id=$1 AND checker_tag='default'",
     )

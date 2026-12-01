@@ -23,6 +23,7 @@ payload-crypto = { path = "../../crates/payload-crypto" }
 fetch = { path = "../../crates/fetch" }
 checker-miaospeed = { path = "../../crates/checker-miaospeed" }
 chrono = { version = "0.4", features = ["serde"] }
+sha2 = "0.10"
 registry = { path = "../../crates/registry" }
 vproxy-adapter = { path = "../../crates/vproxy-adapter" }
 lifecycle = { path = "../../crates/lifecycle" }

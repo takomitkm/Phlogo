@@ -12,9 +12,9 @@ use uuid::Uuid;
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
-    let url = args
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("usage: live_check <ws-url> <secret> <vendor> <payload>..."))?;
+    let url = args.next().ok_or_else(|| {
+        anyhow::anyhow!("usage: live_check <ws-url> <secret> <vendor> <payload>...")
+    })?;
     let secret = args.next().unwrap_or_default();
     let vendor = args.next().unwrap_or_else(|| "Clash".to_string());
     let payloads: Vec<String> = args.collect();
@@ -26,8 +26,8 @@ async fn main() -> anyhow::Result<()> {
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let payload: Value = serde_json::from_str(p)
-                .unwrap_or_else(|_| Value::String(p.clone()));
+            let payload: Value =
+                serde_json::from_str(p).unwrap_or_else(|_| Value::String(p.clone()));
             VendorNode {
                 internal_node_id: Uuid::new_v4(),
                 vendor_id: format!("phlogo-live-{i}"),

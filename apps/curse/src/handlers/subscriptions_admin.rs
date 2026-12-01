@@ -206,7 +206,11 @@ pub async fn issue_token(State(st): State<AppState>, Path(id): Path<String>) -> 
     match res {
         Ok(_) => (
             StatusCode::CREATED,
-            Json(TokenIssued { id: token_id, profile_id, token: plain }),
+            Json(TokenIssued {
+                id: token_id,
+                profile_id,
+                token: plain,
+            }),
         )
             .into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -233,7 +237,12 @@ pub async fn revoke_token(State(st): State<AppState>, Path(id): Path<String>) ->
 }
 
 /// Token list row (clippy type_complexity).
-type TokenRow = (Uuid, String, chrono::DateTime<chrono::Utc>, Option<chrono::DateTime<chrono::Utc>>);
+type TokenRow = (
+    Uuid,
+    String,
+    chrono::DateTime<chrono::Utc>,
+    Option<chrono::DateTime<chrono::Utc>>,
+);
 
 /// GET /api/v1/subscriptions/{id}/tokens — list tokens for a profile (hashes only).
 pub async fn list_tokens(State(st): State<AppState>, Path(id): Path<String>) -> Response {
@@ -241,12 +250,12 @@ pub async fn list_tokens(State(st): State<AppState>, Path(id): Path<String>) -> 
         return err(StatusCode::BAD_REQUEST, "invalid uuid");
     };
     let rows: Result<Vec<TokenRow>, _> = sqlx::query_as(
-            "SELECT id, status, created_at, revoked_at FROM subscription_tokens \
+        "SELECT id, status, created_at, revoked_at FROM subscription_tokens \
              WHERE profile_id=$1 ORDER BY created_at DESC",
-        )
-        .bind(profile_id)
-        .fetch_all(st.pool())
-        .await;
+    )
+    .bind(profile_id)
+    .fetch_all(st.pool())
+    .await;
     match rows {
         Ok(rows) => {
             let items: Vec<Value> = rows

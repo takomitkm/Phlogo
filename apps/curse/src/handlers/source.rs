@@ -1,6 +1,6 @@
 //! Source handlers (mirrors `internal/api/handler/source.go`). Dedup hit -> 200, new -> 201.
 use axum::{
-    extract::{Path, State},
+    extract::{Multipart, Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     Json,
@@ -10,6 +10,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::state::AppState;
+
+/// Max accepted upload size for `POST /sources/upload` (10 MiB). A subscription file
+/// (Clash YAML / sing-box JSON / base64 link list) is far smaller than this in practice.
+pub const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
 pub struct CreateSourceReq {
@@ -28,6 +32,9 @@ pub struct PatchSourceReq {
     pub identifier: Option<String>,
     pub info: Option<String>,
     pub content: Option<String>,
+    /// Per-source fetch cadence in minutes. Omit = unchanged; 0 = clear (use global).
+    #[serde(default)]
+    pub interval_minutes: Option<i32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -41,6 +48,9 @@ pub struct SourceView {
     pub status: String,
     pub ignore_dead: bool,
     pub fetch_policy: String,
+    /// Effective per-source cadence override (NULL = use global fetch_interval_minutes).
+    pub interval_minutes: Option<i32>,
+    pub last_fetched_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl From<SourceRow> for SourceView {
@@ -54,6 +64,8 @@ impl From<SourceRow> for SourceView {
             status: r.status,
             ignore_dead: r.ignore_dead,
             fetch_policy: r.fetch_policy,
+            interval_minutes: r.interval_minutes,
+            last_fetched_at: r.last_fetched_at,
         }
     }
 }
@@ -147,6 +159,7 @@ pub async fn patch_source(
             req.identifier.as_deref(),
             req.info.as_deref(),
             req.content.as_deref(),
+            req.interval_minutes,
         )
         .await
     {
@@ -190,6 +203,117 @@ pub async fn nodes(State(st): State<AppState>, Path(id): Path<String>) -> Respon
             let v: Vec<super::node::NodeView> =
                 rows.into_iter().map(super::node::NodeView::from).collect();
             Json(v).into_response()
+        }
+        Err(e) => err500(e),
+    }
+}
+
+/// `POST /sources/upload` — multipart file upload, equivalent to
+/// `POST /sources` with `type="content"` and the file body as `content`.
+///
+/// Why a separate endpoint: the regular create API takes JSON, so a caller wanting to
+/// import a Clash Verge / sing-box / base64 file had to read it and inline megabytes
+/// into a JSON string. This accepts the file directly (`multipart/form-data`, field
+/// name `file`, any filename). The format (Clash YAML / sing-box JSON / URI list /
+/// base64) is auto-detected downstream by `parse_subscription`, so no type hint here.
+///
+/// Auth: AdminJWT only (it falls through the ServiceBearer whitelist — that list is
+/// deliberately just `POST /sources` and `POST /fetch/trigger`).
+pub async fn upload(State(st): State<AppState>, mut multipart: Multipart) -> Response {
+    let mut filename = String::new();
+    let mut data: Option<Vec<u8>> = None;
+    loop {
+        match multipart.next_field().await {
+            Ok(Some(field)) => {
+                // Capture filename/name BEFORE consuming the field with `bytes()`.
+                let is_file = field.name() == Some("file");
+                let has_filename = field.file_name().is_some();
+                if let Some(fname) = field.file_name() {
+                    if filename.is_empty() {
+                        filename = fname.to_string();
+                    }
+                }
+                // Take only the FIRST file-ish field (named "file", or carrying a
+                // filename); ignore extra text fields and later duplicates.
+                if data.is_none() && (is_file || has_filename) {
+                    match field.bytes().await {
+                        Ok(b) => data = Some(b.to_vec()),
+                        Err(e) => {
+                            return (StatusCode::BAD_REQUEST, format!("read field: {e}"))
+                                .into_response()
+                        }
+                    }
+                }
+            }
+            Ok(None) => break,
+            Err(e) => {
+                return (StatusCode::BAD_REQUEST, format!("malformed multipart: {e}"))
+                    .into_response()
+            }
+        }
+    }
+    let Some(bytes) = data else {
+        return (
+            StatusCode::BAD_REQUEST,
+            "no file field in the multipart body (expected field name 'file')",
+        )
+            .into_response();
+    };
+    if bytes.len() > MAX_UPLOAD_BYTES {
+        return (
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!(
+                "file exceeds the {MAX_UPLOAD_BYTES}-byte cap (got {})",
+                bytes.len()
+            ),
+        )
+            .into_response();
+    }
+    let text = match String::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(_) => {
+            return (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "uploaded file is not valid UTF-8 text",
+            )
+                .into_response()
+        }
+    };
+    if text.trim().is_empty() {
+        return (StatusCode::UNPROCESSABLE_ENTITY, "uploaded file is empty").into_response();
+    }
+    let identifier = if filename.is_empty() {
+        "upload".to_string()
+    } else {
+        filename
+    };
+    match st
+        .sources
+        .create("content", &identifier, "upload", &text)
+        .await
+    {
+        Ok(c) => {
+            let view = st
+                .sources
+                .get(c.id)
+                .await
+                .ok()
+                .flatten()
+                .map(SourceView::from);
+            let code = if c.already_existed {
+                StatusCode::OK
+            } else {
+                StatusCode::CREATED
+            };
+            (
+                code,
+                Json(CreateSourceResp {
+                    id: c.id,
+                    already_existed: c.already_existed,
+                    source: view,
+                }),
+            )
+                .into_response()
         }
         Err(e) => err500(e),
     }

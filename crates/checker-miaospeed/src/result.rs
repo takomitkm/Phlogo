@@ -2,7 +2,7 @@
 //! `NormalizedCheckResult`s (stamping run/tag/time), dedups per node, and computes
 //! unreported nodes (partial / timeout / disconnect handling).
 use chrono::{DateTime, Utc};
-use std::collections::{HashSet};
+use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::types::{CheckResult, DeepResult, InitialResult};
@@ -52,7 +52,10 @@ pub fn normalize(raw: &[CheckResult], ctx: &NormalizeContext) -> Vec<NormalizedC
                 initial: InitialResult {
                     latency_ms: r.initial.latency_ms,
                 },
-                region: deep.as_ref().and_then(|d| d.region.clone()).filter(|s| !s.is_empty()),
+                region: deep
+                    .as_ref()
+                    .and_then(|d| d.region.clone())
+                    .filter(|s| !s.is_empty()),
                 deep,
             }
         })

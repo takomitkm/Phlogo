@@ -19,6 +19,12 @@ services:
       - pgdata:/var/lib/postgresql/data
       # worker's Apalis queue needs its own database; create it on first boot.
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phlogo -d phlogo"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
     # no ports: -> compose-internal only
 
   curse:
@@ -40,7 +46,10 @@ services:
       # compose-internal only, so a direct connection cannot happen anyway).
       PHLOGO_SERVER_PROXY_PROTOCOL: "1"
       PHLOGO_SERVER_EXPECT_PROXY: "1"
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
     expose: ["8080"]
     # no host port: -> only reachable through caddy
 
@@ -56,7 +65,10 @@ services:
       PHLOGO_PAYLOAD_KEY: ${PAYLOAD_KEY:?set PAYLOAD_KEY in .env}
       PHLOGO_CHECKER_WS_URL: ${CHECKER_WS_URL:?set CHECKER_WS_URL in .env}
       PHLOGO_CHECKER_SECRET: ${CHECKER_SECRET:-}
-    depends_on: [postgres]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
 
   miaospeed:
     image: ghcr.io/miaokobot/miaospeed:latest # PIN at deploy time (P0-02 tag 4.7.9 self-built)
@@ -64,19 +76,16 @@ services:
     expose: ["65432"]
     # no ports: -> worker reaches it via the compose network only
 
-  web:
-    image: ${WEB_IMAGE:-nginx:alpine} # serves ./web-dist mounted below
-    volumes:
-      - ./web-dist:/usr/share/nginx/html:ro
-    expose: ["80"]
-
   caddy:
     image: caddy:2-alpine
     ports:
       - "21380:80" # the only published ingress
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-    depends_on: [curse, web]
+      # Caddy serves the built admin UI directly from /srv/web (Caddyfile root).
+      - ./web-dist:/srv/web:ro
+    restart: unless-stopped
+    depends_on: [curse]
 
   apalis-board:
     image: ${APALIS_BOARD_IMAGE:-caddy:2-alpine}

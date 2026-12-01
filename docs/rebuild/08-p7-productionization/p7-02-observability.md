@@ -13,7 +13,7 @@
 ### 范围 / Scope
 
 - **新建**：
-  - `crates/observability/`（或合并进 `config`/`api-contract`）封装 tracing 初始化 + 全局 redaction layer。
+  - `crates/observability/`（或合并进 `config`/`api-contract`）封装 tracing 初始化 + redaction 辅助（调用点 `redact_*`）+ **违规可观测**的 `RedactionLayer`（扫描字段名命中白名单即 `warn!`，**不就地改写 event**——tracing Event 不可变；主防线是调用点显式 redact）。
   - API 中间件：`tracing` request span + 结构化字段；metrics middleware。
   - `crates/worker` 内 Apalis `Monitor` 配置（Redis/Postgres backend 已用 Postgres，见 P3）。
   - 集成测试：日志 redaction 断言、metrics 端点断言、任务恢复断言。

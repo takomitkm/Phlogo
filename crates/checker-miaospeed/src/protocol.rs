@@ -90,7 +90,10 @@ pub fn build_request_body(req: &Value, vendor_for_signing: &str) -> String {
     // SlaveRequest IS alphabetical as observed in P0-02's captured body, so object maps are safe.
     let mut root = Map::new();
     root.insert("Basics".into(), basics_obj);
-    root.insert("Options".into(), json!({"Filter": s(&options["Filter"]), "Matrices": matrices}));
+    root.insert(
+        "Options".into(),
+        json!({"Filter": s(&options["Filter"]), "Matrices": matrices}),
+    );
     root.insert("Configs".into(), configs_obj);
     root.insert("Vendor".into(), json!(vendor_for_signing));
     root.insert("Nodes".into(), json!(nodes_arr));
@@ -150,7 +153,10 @@ mod tests {
         );
         let with_vendor = hash_miao_speed("t", build_request_body(&req, "Local").as_bytes());
         let without = sign_request("t", &req);
-        assert_ne!(with_vendor, without, "vendor must be empty in the signed clone");
+        assert_ne!(
+            with_vendor, without,
+            "vendor must be empty in the signed clone"
+        );
     }
 
     #[test]
@@ -158,6 +164,8 @@ mod tests {
         let out = hash_miao_speed("t", b"x");
         assert!(out.ends_with('=') || out.len().is_multiple_of(4));
         assert!(!out.contains('+') && !out.contains('/'));
-        let _ = base64::engine::general_purpose::URL_SAFE.decode(&out).unwrap();
+        let _ = base64::engine::general_purpose::URL_SAFE
+            .decode(&out)
+            .unwrap();
     }
 }

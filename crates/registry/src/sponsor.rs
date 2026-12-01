@@ -31,8 +31,14 @@ fn to_row(t: Tuple) -> SponsorRow {
     }
 }
 
-pub async fn list(pool: &PgPool, page: i64, limit: i64) -> Result<(Vec<SponsorRow>, i64), sqlx::Error> {
-    let total: i64 = sqlx::query_scalar("SELECT count(*) FROM sponsors").fetch_one(pool).await?;
+pub async fn list(
+    pool: &PgPool,
+    page: i64,
+    limit: i64,
+) -> Result<(Vec<SponsorRow>, i64), sqlx::Error> {
+    let total: i64 = sqlx::query_scalar("SELECT count(*) FROM sponsors")
+        .fetch_one(pool)
+        .await?;
     let offset = (page.max(1) - 1) * limit;
     let rows: Vec<Tuple> = sqlx::query_as(
         "SELECT id, name, text, filter_ast, priority FROM sponsors \
@@ -46,12 +52,11 @@ pub async fn list(pool: &PgPool, page: i64, limit: i64) -> Result<(Vec<SponsorRo
 }
 
 pub async fn get(pool: &PgPool, id: Uuid) -> Result<Option<SponsorRow>, sqlx::Error> {
-    let t: Option<Tuple> = sqlx::query_as(
-        "SELECT id, name, text, filter_ast, priority FROM sponsors WHERE id=$1",
-    )
-    .bind(id)
-    .fetch_optional(pool)
-    .await?;
+    let t: Option<Tuple> =
+        sqlx::query_as("SELECT id, name, text, filter_ast, priority FROM sponsors WHERE id=$1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
     Ok(t.map(to_row))
 }
 
@@ -85,7 +90,11 @@ pub struct UpdateReq {
     pub priority: Option<i32>,
 }
 
-pub async fn update(pool: &PgPool, id: Uuid, req: &UpdateReq) -> Result<Option<SponsorRow>, sqlx::Error> {
+pub async fn update(
+    pool: &PgPool,
+    id: Uuid,
+    req: &UpdateReq,
+) -> Result<Option<SponsorRow>, sqlx::Error> {
     let t: Option<Tuple> = sqlx::query_as(
         "UPDATE sponsors SET \
            name = COALESCE($2, name), \
@@ -107,7 +116,10 @@ pub async fn update(pool: &PgPool, id: Uuid, req: &UpdateReq) -> Result<Option<S
 }
 
 pub async fn delete(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
-    let r = sqlx::query("DELETE FROM sponsors WHERE id=$1").bind(id).execute(pool).await?;
+    let r = sqlx::query("DELETE FROM sponsors WHERE id=$1")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(r.rows_affected() > 0)
 }
 

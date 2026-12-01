@@ -2375,3 +2375,113 @@ worker **22** / curse **37** / database **4** / distribution **43** / adapter **
 worker **22** / curse **37** / database **4** / distribution **43** / adapter **18** / checker **11**
 全绿；rustfmt + clippy 0；同步哈希 9/9；一次性 jobs 库建→测→销，`TESTDB_LEFT`=0；
 `check_runs` 门禁净增 **0**。
+
+## [UTC 2026-11-29T04:20:00Z] S82 · 幂等键绑定请求摘要（M3.1-4，迁移 0016）—— 同 key 不同内容 → 409
+
+### 缺陷（用户裁定要修的遗留项 7）
+
+M3.1-2 让 `idempotency_key` 逐字成为 period label（`manual-<key>`），run_id 按 label 派生 ⇒ 同 key 的
+所有请求落到同一批 run 行。调用方用 `K` 先触发 `[A,B]`、再用**同一个 K** 触发 `[C,D]`：服务端不报错，
+第二次的节点被「行已存在」静默忽略，但 API 仍回 202 —— 调用方以为新请求已入队，实际测的还是旧的 A、B。
+
+### 三项裁定（用户逐项确认）
+
+1. **fingerprint 范围 = `node_ids` + `batch_size`**。node_ids 排序后 sha256（顺序无关），batch_size
+   参与因为它改变分批边界（从而改变 run_id 集合）。
+2. **存在 `check_runs.request_fingerprint` 新列**（迁移 0016，nullable）。NULL = 「没记录过」（周期调度
+   建的行 / 升级前的历史行），对任何请求放行 ⇒ 升级不作废旧触发。
+3. **冲突时机 = 整个请求 409，零 push**。`trigger_check_batch_checked` 在任何 `storage.push` 之前，
+   用一条 `INSERT ... ON CONFLICT DO NOTHING ... RETURNING` 把 fingerprint 原子盖到所有 batch 行，
+   再一条 SQL 查有无「非空且不等于本次」的行：有 → `RequestConflictError` → API downcast → **409**。
+
+并发时先写者赢、后到者被检出冲突。若本次新增了行但随后检出冲突，用 `RETURNING` 记录只删自己刚
+插入的行，绝不碰造成冲突的旧行（避免「409 却留下脏行」）。旧包装 `trigger_check_batch` 保留原签名
+（fp=None ⇒ 不校验不写），周期调度与既有 7 个调用点零改动。
+
+### 实测（校机 school-guest，编译 + 门禁 + 3 个新测试）
+
+- **编译期真抓到两个我静态审查漏掉的 bug**（这正是「先测再提交」的价值）：
+  1. `unnest(...) AS u(id,tag,n)` 的 SELECT 误写成 `t.tag`/`c.n` → PG 报
+     `missing FROM-clause entry for table "t"` → 改 `u.tag`/`u.n`；
+  2. 新测试名按字母序排在「建 apalis schema」的测试之前 → `relation "apalis.jobs" does not exist`
+     → 测试自己调 `PostgresStorage::setup`（与之前 curse 测试同类修法）。
+- 3 个新测试全过：`request_fingerprint_is_deterministic_and_order_independent`、
+  `fingerprint_changes_with_either_input`（纯函数，无需 DB）、
+  `idempotency_key_binds_request_fingerprint`（DB：冲突零 push / 指纹落行 / 重发走 202-skip）。
+- 门禁 worker **25**（22+3）/ curse **37** / database **4** / distribution **43** / adapter **18** /
+  checker **11** 全绿；clippy 0；同步 10/10（含 0016 迁移哈希）；一次性 jobs 库链内断言销毁；
+  **`check_runs` 门禁净增 0**（68→68）。
+
+### 环境记要
+
+`school-via-pc2` 跳板断了约 10 小时，改用 `school-guest`（本机 13401 直连锚点）——源码、cargo、
+PG 都可用。同步脚本哈希清单扩到 10 个文件（新增 0016 迁移）。
+
+## [UTC 2026-11-30T01:25:00Z] S83 · 源支持面扩展：文件上传 + 抓取频率可配（全局 & 每源，迁移 0017）
+
+### 用户需求
+「源支持哪些、能不能支持 Clash Verge 导入形式和文件形式、有没有自动更新、能不能自己调频率」→ 确认后
+用户要「都要」。三项实现：
+
+### 项 1：文件上传 `POST /api/v1/sources/upload`
+- `multipart/form-data`，字段名 `file`，上限 10 MiB（`DefaultBodyLimit`）。
+- 等价于 `POST /sources` + `type=content` + 文件正文当 content；格式（Clash YAML / sing-box JSON /
+  URI 列表 / base64）由下游 `parse_subscription` 自动识别，接口不挑格式。
+- 空文件 / 非 UTF-8 → 422；无 `file` 字段 → 4xx。
+- **鉴权 AdminJWT**（不扩大 ServiceBearer 白名单——那条只有 `POST /sources` 与 `POST /fetch/trigger`）。
+- 静态路由 `/sources/upload` 注册在 `/sources/:id` **之前**，避免被当成 id。
+- 结论回答用户：**Clash Verge 的订阅 URL 和本地 YAML 本来就能当源**（格式层已支持），这次补的是
+  「上传文件」这个提交方式；输出侧 `GET /sub/:spec?fmt=yaml` 本就是 Clash/Mihomo 格式，Clash Verge
+  可直接订阅。
+
+### 项 2：抓取全局频率可配
+- `configs.fetch_interval_minutes`（迁移 0017 播种默认 `5`，即原 300s 行为）。
+- `worker::fetch_job::load_fetch_interval_minutes()` 每次 tick 现读，改配置**最多 60s 生效、无需重启**。
+
+### 项 3：每源频率可调
+- `sources.interval_minutes`（nullable：NULL=用全局，正数=覆盖），`sources.last_fetched_at`（上次派发时间）。
+- `PATCH /api/v1/sources/{id}` 新增 `interval_minutes`：省略=不改，`0`=清除回全局，正数=设置。
+- 新调度器 `enqueue_due_sources`：遍历 active 源，`last_fetched_at IS NULL OR now-last >= 有效间隔` 才入队，
+  入队成功后盖章 `last_fetched_at`（at-least-once：失败的 fetch 下个到点 tick 重试）。
+- `main.rs` fetch tick 从 300s 固定改为 **60s 固定 + due 判断**（最小粒度 1 分钟；默认行为等价 ~5 分钟）。
+- 手动触发 `trigger_fetch_batch` 仍**无条件全量**入队（用户手动要求立即执行，不看待点）。
+
+### 验证（校机 school-guest，D 盘 target）
+4 个新测试全过：
+- `enqueue_due_sources_respects_interval`（NULL=due；盖章后不再 due；per-source 1min 比全局 5min 先到点；60min 最后到点）
+- `load_fetch_interval_reads_config`（默认 5；改 9 生效；0/垃圾回退且 ≥1）
+- `upload_imports_file_and_dedups`（无 token 401；AdminJWT 201 type=content content 相等；同文件 200 去重；空/非 UTF-8 422；无 file 4xx）
+- `patch_sets_and_clears_per_source_interval`（PATCH 2 → 读回 2；PATCH 0 → NULL）
+门禁 worker **27**（25+2）/ curse **39**（37+2）/ database 4 / distribution 43 / adapter 18 / checker 11
+全绿；clippy 0；同步 10/10；一次性 jobs 库链内断言销毁；`check_runs` 净增 0。我的测试建的 source 三种前缀
+（sched-content- / patch-src- / proxies:）实测残留均为 **0**（844 个 sources 是 dev 库历史存量，非本次引入）。
+
+### 事故与处置：校机 C 盘被构建缓存撑爆
+- 门禁链接阶段报 `final link failed: No space left on device`（非代码问题）。诊断：C: 仅剩 6MB，target 占 17.9GB。
+- 处置：`cargo clean` 释放 17.9GB；把 target 改到 **D 盘**（`CARGO_TARGET_DIR=D:\phlogo-target`，D 有 51GB），
+  并批量给 4 个编译脚本（p93-gates/check、p95-one/one-pkg）加了该环境变量，以后不再撑爆 C。
+- `Cargo.lock` 因新增 axum `multipart` feature（引入 multer/mime/simdutf8 等）有 51 行变化，已从校机回拷。
+
+### S83 续 · 复核（ac53c17）后的健壮性改进
+
+复核判定 `ac53c17` **可合并、无阻断缺陷**，但指出我刚做的原子认领版有一个**真实缺陷**，另有三条非阻断观察。已全部修：
+
+1. **[真缺陷，已修] 原子认领的「部分 push 失败漏一拍」**：`UPDATE ... RETURNING` 会一次性把所有
+   due 源盖章，再逐条 push；若第 k 条 push 失败，`claimed[k+1..]` 已盖章却没 push → 这些源要等满一个
+   interval 才重来。**修法**：push 失败时把「当前 + 剩余未 push 的 claimed」一并
+   `UPDATE sources SET last_fetched_at=NULL WHERE id = ANY($1)`（已成功 push 的 0..idx 保留盖章，
+   那些 job 确实在队列里）。新测试 `enqueue_due_sources_rolls_back_stamp_on_push_failure`（用指向死库的
+   storage 触发 push 失败，断言两个 due 源都未被盖章）。
+2. **[观察，已修] body limit 与 handler 413**：`DefaultBodyLimit` 作用整个 multipart body，原值 =
+   MAX_UPLOAD_BYTES 会让 handler 自己的 10 MiB 检查成为死代码。改成 `MAX_UPLOAD_BYTES + 64 KiB`
+   （给边界/头留余量），handler 的 413 文案可达。
+3. **[观察，已修] 迁移 0017 down 对称性**：`DELETE FROM configs` 加 `AND value='5'`，只删本迁移播种的
+   默认值，不误删运维改过的值。
+4. **[观察，已改文档] PATCH `interval_minutes` 的 `<= 0`**：代码里负数也当「清除」，文档改为
+   「`0` 或负数=清除回全局」，不再只写 `0`。
+
+顺带确认复核认可的点：多实例并发由原子 UPDATE 的单一行锁 + WHERE 重评估保证「单赢家」（不再重复入队）；
+due 判断与盖章都在 SQL 的 `now()` 里，**单一时钟**，无 worker/DB 时钟偏斜。
+
+门禁：worker **28**（27+1）/ curse 39 / database 4 / distribution 43 / adapter 18 / checker 11 全绿；
+clippy 0；同步 10/10；`check_runs` 净增 0。

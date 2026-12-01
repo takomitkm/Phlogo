@@ -66,7 +66,8 @@ Phlogo Gnosis的配置分为两层：
 | 历史 | `node_dead_window_days` | `4` | 节点测活失效判定窗口，单位天。 | ⏸ 同上 |
 | 历史 | `fetch_history_window_days` | `7` | 抓取历史基础保留天数。 | ⏸ 抓取历史清理暂未实现 |
 | 历史 | `check_run_history_days` | `14` | 测活明细保留天数（A5）；`0` = 永不删。 | ✅ 清理周期删除超期记录 |
-| 历史 | `cleanup_interval_minutes` | `30` | 清理间隔，单位分钟。 | ✅ worker 调度消费 |
+| 生命周期 | `cleanup_interval_minutes` | `30` | 清理间隔，单位分钟。 | ✅ worker 调度消费 |
+| 抓取 | `fetch_interval_minutes` | `5` | 抓取调度的**全局**间隔（分钟）。可被单个源的 `interval_minutes` 覆盖；worker 每 60 秒检查一次哪些源到点。 | ✅ worker 调度消费 |
 | 命名 | `node_name_template` | （expr 模板） | 节点命名模板。 | ⏸ 由订阅档案的 `naming_rule` 覆盖；键保留待清理 |
 | 文件名 | `filename_clash` | `phlogowish.yaml` | Clash 下载文件名。 | ⏸ 现由 URL 格式后缀决定；键保留待清理 |
 | 文件名 | `filename_singbox` | `phlogowish.json` | Sing-box 下载文件名。 | ⏸ 同上 |
@@ -125,6 +126,17 @@ AST 形状（逻辑节点带 `operator: and|or|not`，叶子是条件对象）�
   之前的「全部 GET 读」已撤销——读会暴露订阅内容（`SourceView.content`）、整张 `configs` KV 表与运行历史，
   并非无害。新增路由默认 AdminOnly，必须显式申请并证明有真实服务调用者。
 - MiaoSpeed WebSocket 是 worker 内部调用，不经 HTTP 权限面。
+- **源（订阅源）与抓取频率（M3.1-5，迁移 0017）**：源两种存取——`type=url`（content 是订阅 URL，
+  worker 定期重拉、自动更新）与 `type=content`（content 是正文本身，静态）。**格式自动识别**：URI
+  分享链接列表、Clash/Mihomo YAML、sing-box JSON、以及它们被 base64 包裹的形式——所以 Clash Verge
+  用的订阅 URL 或本地 YAML 文件都能直接当源。
+  - `POST /api/v1/sources`（JSON）：ServiceBearer 或 AdminJWT。
+  - `POST /api/v1/sources/upload`（`multipart/form-data`，字段名 `file`，上限 10 MiB）：**AdminJWT**；
+    把上传文件当 `type=content` 源导入，免去把整份文件塞进 JSON 字符串。空文件/非 UTF-8 → 422，
+    无 `file` 字段 → 4xx。格式同样自动识别。
+  - 频率：全局 `configs.fetch_interval_minutes`（默认 5 分钟）；单源用
+    `PATCH /api/v1/sources/{id}` 的 `interval_minutes` 覆盖（省略=不改，`0` 或负数=清除回全局，
+    正数=设置）。worker 每 60 秒检查一次，只有到点的源才入队（`sources.last_fetched_at` 记上次派发时间）。
 - **手动触发幂等（M3.1-2）**：`POST /api/v1/check/trigger` 请求体可带 `idempotency_key`；服务端把它当
   period label（`manual-<key>`）**逐字**使用，因此**同一个 key 重发只会恢复丢弃的批次，不会再建一个
   逻辑运行**（崩溃后重发同键即可恢复）。不带 key 则是一次性触发（随机 label）。响应里回显 `period`，
@@ -132,11 +144,14 @@ AST 形状（逻辑节点带 `operator: and|or|not`，叶子是条件对象）�
   队列可能收到重复 job，但执行侧有**执行租约**（`check_runs.exec_owner`/`exec_lease_until`，迁移 0015），
   同一 `run_id` 同时只有一个 worker 能进 MiaoSpeed；单次执行另有**硬超时**（默认 180s，小于租约 240s），
   挂住的测活会被判失败并释放租约，不会一直占着槽位。
-  **限制（如实）**：① 幂等键**不绑定请求内容**——同 key 配不同 `node_ids`/`batch_size` 不会报错；
-  ② 服务端**没有**后台恢复扫描器，过期租约只是「可被再认领」，周期任务卡住的旧记录不会自动恢复；
-  可自动恢复的只有手动重发同一 key；③ 「同时只有一个」指**同一时刻**：若某个 worker 进程活着但事件
-  循环被冻结超过 300s（挂起 / 虚拟机暂停），心跳会停 → apalis 会重投该 job → 理论上有两个执行者
-  （心跳式孤儿检测的固有极限，非租约常数能解决）。
+  **限制（如实）**：① 幂等键现在**绑定请求内容**（M3.1-4，迁移 0016）：第一次使用某个 key 时，
+  服务端把 `node_ids`（排序规范化）+ `batch_size` 的 sha256 指纹原子写到该 key 的每一行；
+  同 key 配**不同**内容 → **409 Conflict**，且一个 job 都不推（指纹校验在 push 之前、全有或全无）。
+  重发**相同**内容仍是 202/`duplicate_batches`（恢复路径）。兼容历史行：指纹为 NULL 的旧行对任何请求
+  都放行，升级不会作废旧触发。② 服务端**没有**后台恢复扫描器，过期租约只是「可被再认领」，周期任务
+  卡住的旧记录不会自动恢复；可自动恢复的只有手动重发同一 key；③ 「同时只有一个」指**同一时刻**：若某个
+  worker 进程活着但事件循环被冻结超过 300s（挂起 / 虚拟机暂停），心跳会停 → apalis 会重投该 job →
+  理论上有两个执行者（心跳式孤儿检测的固有极限，非租约常数能解决）。
 - 登录限流：按真实客户端 IP（PROXY protocol）分桶，默认 10 次/分钟，超限 429；`X-Forwarded-For` 永不信任。
 - 错误码语义：401 = 缺失/无效凭据；403 = 凭据有效但身份越权（ServiceBearer 访问未授权路由）。
 

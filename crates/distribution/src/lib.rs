@@ -73,7 +73,11 @@ pub fn filter_out_common(entries: &[Candidate]) -> Vec<Candidate> {
 
 pub fn top_n_by_score(pool: &[Candidate], n: usize) -> Vec<Candidate> {
     let mut sorted: Vec<Candidate> = pool.to_vec();
-    sorted.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+    sorted.sort_by(|a, b| {
+        b.score
+            .partial_cmp(&a.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     sorted.into_iter().take(n).collect()
 }
 
@@ -90,10 +94,7 @@ pub fn random_sample(pool: &[Candidate], k: usize, rng: &mut impl Rng) -> Vec<Ca
         let j = rng.gen_range(i..pool.len());
         idxs.swap(i, j);
     }
-    idxs[..k]
-        .iter()
-        .map(|i| pool[*i].clone())
-        .collect()
+    idxs[..k].iter().map(|i| pool[*i].clone()).collect()
 }
 
 /// Efraimidis-Spirakis A-Res weighted sampling with a min-heap of size k.
@@ -125,7 +126,8 @@ pub fn weighted_sample(pool: &[Candidate], k: usize, rng: &mut impl Rng) -> Vec<
     }
 
     // Min-heap on key: keep the k largest keys.
-    let mut heap: std::collections::BinaryHeap<Entry> = std::collections::BinaryHeap::with_capacity(k);
+    let mut heap: std::collections::BinaryHeap<Entry> =
+        std::collections::BinaryHeap::with_capacity(k);
     for (i, e) in pool.iter().enumerate() {
         let w = e.score.max(0.01);
         let mut u: f64 = rng.gen();
@@ -169,7 +171,11 @@ pub fn compute_quotas(region_sizes: &[usize], target: usize) -> Vec<usize> {
 }
 
 /// Three-branch pool selection: <=quota take all; <=1.5x top-N; >1.5x weighted.
-fn select_from_pool(pool: &[Candidate], quota: usize, rng: &mut impl Rng) -> (Vec<Candidate>, usize) {
+fn select_from_pool(
+    pool: &[Candidate],
+    quota: usize,
+    rng: &mut impl Rng,
+) -> (Vec<Candidate>, usize) {
     let n = pool.len();
     if n == 0 {
         return (vec![], quota);
@@ -184,7 +190,11 @@ fn select_from_pool(pool: &[Candidate], quota: usize, rng: &mut impl Rng) -> (Ve
 }
 
 /// Common-preset pool pick: full if small, uniform random when over quota.
-fn select_from_pool_random(pool: &[Candidate], quota: usize, rng: &mut impl Rng) -> (Vec<Candidate>, usize) {
+fn select_from_pool_random(
+    pool: &[Candidate],
+    quota: usize,
+    rng: &mut impl Rng,
+) -> (Vec<Candidate>, usize) {
     let n = pool.len();
     if n == 0 {
         return (vec![], quota);
@@ -320,7 +330,11 @@ pub fn assemble_output(nodes: &[Candidate]) -> Vec<SelectedNode> {
                 .position(|(rn, _)| *rn == name)
                 .expect("region present"),
         );
-        list.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
+        list.sort_by(|a, b| {
+            b.score
+                .partial_cmp(&a.score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         for (i, c) in list.into_iter().enumerate() {
             let seq_no = i + 1;
             out.push(SelectedNode {

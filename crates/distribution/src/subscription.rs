@@ -5,8 +5,8 @@ use serde_json::Value;
 
 use crate::naming::{fields_for, render, GradeThresholds};
 use crate::output::{
-    base64_subs, clash_proxy_from, mihomo_yaml, singbox_json, singbox_outbound_from_clash,
-    OutputNode,
+    base64_subs_with_separator, clash_proxy_from, mihomo_yaml, singbox_json,
+    singbox_outbound_from_clash, OutputNode,
 };
 use crate::{select_with_preset, Candidate};
 
@@ -49,6 +49,27 @@ pub enum RenderedSubscription {
     Mihomo(String),
     Singbox(String),
     Base64(String),
+}
+
+/// Explicit render inputs for the three output formats.
+///
+/// The pipeline is pure: the caller loads these values from storage (or uses the
+/// defaults) and passes them in. No database access happens in this crate.
+#[derive(Debug, Clone)]
+pub struct RenderConfig {
+    pub clash_template: String,
+    pub singbox_template: String,
+    pub base64_separator: String,
+}
+
+impl Default for RenderConfig {
+    fn default() -> Self {
+        Self {
+            clash_template: crate::output::DEFAULT_CLASH_TEMPLATE.to_string(),
+            singbox_template: crate::output::DEFAULT_SINGBOX_TEMPLATE.to_string(),
+            base64_separator: "\n".to_string(),
+        }
+    }
 }
 
 /// Eval-side view for the filter AST: the node's ACTUAL health (from `node_status`),
@@ -96,7 +117,7 @@ pub fn render_subscription(
     unlock_flags: &str,
     format: &str,
 ) -> Result<RenderedSubscription, String> {
-    render_subscription_with_sponsor(
+    render_subscription_with_config(
         nodes,
         profile,
         preset_override,
@@ -104,12 +125,14 @@ pub fn render_subscription(
         thresholds,
         unlock_flags,
         format,
+        &RenderConfig::default(),
         None,
     )
 }
 
 /// Like [`render_subscription`] but with a per-node sponsor text resolver
-/// (B3 gap #2: the upstream sponsor match, wired into naming).
+/// (B3 gap #2: the upstream sponsor match, wired into naming). Uses default
+/// templates/separator; callers with a stored config use [`render_subscription_with_config`].
 #[allow(clippy::too_many_arguments)]
 pub fn render_subscription_with_sponsor(
     nodes: &[PipelineNode],
@@ -119,6 +142,34 @@ pub fn render_subscription_with_sponsor(
     thresholds: &GradeThresholds,
     unlock_flags: &str,
     format: &str,
+    sponsor: Option<&dyn Fn(&PipelineNode) -> String>,
+) -> Result<RenderedSubscription, String> {
+    render_subscription_with_config(
+        nodes,
+        profile,
+        preset_override,
+        max_distribute,
+        thresholds,
+        unlock_flags,
+        format,
+        &RenderConfig::default(),
+        sponsor,
+    )
+}
+
+/// Full render entry point. The output format and the config that belongs to it are
+/// EXPLICIT inputs, so rendering stays decoupled from the database: this function
+/// never queries storage, it only uses what the caller passed in.
+#[allow(clippy::too_many_arguments)]
+pub fn render_subscription_with_config(
+    nodes: &[PipelineNode],
+    profile: &ProfileSpec,
+    preset_override: Option<&str>,
+    max_distribute: usize,
+    thresholds: &GradeThresholds,
+    unlock_flags: &str,
+    format: &str,
+    config: &RenderConfig,
     sponsor: Option<&dyn Fn(&PipelineNode) -> String>,
 ) -> Result<RenderedSubscription, String> {
     // 1) Hard conditions + AST filter (profile.filter_ast + region/min_score).
@@ -197,14 +248,14 @@ pub fn render_subscription_with_sponsor(
         });
     }
 
-    // 4) Render in the requested format.
+    // 4) Render in the requested format, using the caller-supplied config.
     match format {
         "yaml" | "mihomo" | "clash" => Ok(RenderedSubscription::Mihomo(mihomo_yaml(
-            crate::output::DEFAULT_CLASH_TEMPLATE,
+            &config.clash_template,
             &outputs,
         ))),
         "json" | "singbox" => Ok(RenderedSubscription::Singbox(singbox_json(
-            crate::output::DEFAULT_SINGBOX_TEMPLATE,
+            &config.singbox_template,
             &outputs,
         ))),
         "base64" => {
@@ -217,7 +268,10 @@ pub fn render_subscription_with_sponsor(
             if links.is_empty() {
                 return Err("no URI-representable nodes for base64".into());
             }
-            Ok(RenderedSubscription::Base64(base64_subs(&links)))
+            Ok(RenderedSubscription::Base64(base64_subs_with_separator(
+                &links,
+                &config.base64_separator,
+            )))
         }
         other => Err(format!("unknown format: {other}")),
     }
@@ -362,6 +416,195 @@ mod pipeline_tests {
             !y.contains("a.jp"),
             "AST must not see the profile wish: {y}"
         );
+    }
+
+    /// RenderConfig must be honored: a stored clash group, sing-box selector and
+    /// base64 separator are used verbatim (acceptance: templates/separator traverse
+    /// the pure pipeline).
+    #[test]
+    fn render_uses_supplied_format_config() {
+        let nodes = vec![
+            node("n1", "a.jp", "alive", 0.9),
+            node("n2", "b.us", "alive", 0.9),
+        ];
+        let clash_tpl = r#"mixed-port: 7890
+mode: rule
+proxies: []
+proxy-groups:
+  - name: CUSTOM-GROUP
+    type: select
+    proxies: []
+rules:
+  - MATCH,CUSTOM-GROUP
+"#;
+        let singbox_tpl = r#"{
+  "outbounds": [
+    {"type": "selector", "tag": "CUSTOM-SELECTOR", "outbounds": []},
+    {"type": "direct", "tag": "direct"}
+  ],
+  "route": {"final": "CUSTOM-SELECTOR"}
+}"#;
+        let cfg = RenderConfig {
+            clash_template: clash_tpl.into(),
+            singbox_template: singbox_tpl.into(),
+            base64_separator: " ;; ".into(),
+        };
+
+        // YAML: custom group preserved, filled with the selected nodes.
+        let out = render_subscription_with_config(
+            &nodes,
+            &profile(""),
+            None,
+            200,
+            &GradeThresholds::default(),
+            "",
+            "yaml",
+            &cfg,
+            None,
+        )
+        .unwrap();
+        let RenderedSubscription::Mihomo(yaml) = out else {
+            panic!("yaml")
+        };
+        let doc: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("yaml doc");
+        let groups = doc["proxy-groups"].as_sequence().expect("proxy-groups");
+        assert_eq!(groups.len(), 1, "only the custom group: {yaml}");
+        assert_eq!(groups[0]["name"].as_str(), Some("CUSTOM-GROUP"), "{yaml}");
+        let members = groups[0]["proxies"].as_sequence().expect("group members");
+        assert_eq!(members.len(), 2, "both nodes in the group: {yaml}");
+        let servers: Vec<&str> = doc["proxies"]
+            .as_sequence()
+            .expect("proxies")
+            .iter()
+            .filter_map(|p| p["server"].as_str())
+            .collect();
+        assert!(
+            servers.contains(&"a.jp") && servers.contains(&"b.us"),
+            "{yaml}"
+        );
+        assert!(
+            !yaml.contains("FALLBACK") && !yaml.contains("AUTO"),
+            "default groups must be gone: {yaml}"
+        );
+
+        // JSON: custom selector preserved and lists the usable node tags.
+        let out = render_subscription_with_config(
+            &nodes,
+            &profile(""),
+            None,
+            200,
+            &GradeThresholds::default(),
+            "",
+            "json",
+            &cfg,
+            None,
+        )
+        .unwrap();
+        let RenderedSubscription::Singbox(json) = out else {
+            panic!("json")
+        };
+        let v: Value = serde_json::from_str(&json).unwrap();
+        let outs = v["outbounds"].as_array().expect("outbounds");
+        let selectors = outs
+            .iter()
+            .filter(|o| o["type"] == "selector")
+            .collect::<Vec<_>>();
+        assert_eq!(selectors.len(), 1, "custom selector only: {json}");
+        assert_eq!(
+            selectors[0]["tag"].as_str(),
+            Some("CUSTOM-SELECTOR"),
+            "{json}"
+        );
+        assert_eq!(
+            selectors[0]["outbounds"].as_array().expect("tags").len(),
+            2,
+            "both nodes in the selector: {json}"
+        );
+        let sb_servers: Vec<&str> = outs.iter().filter_map(|o| o["server"].as_str()).collect();
+        assert!(
+            sb_servers.contains(&"a.jp") && sb_servers.contains(&"b.us"),
+            "node outbounds present: {json}"
+        );
+
+        // Base64: decoded with the custom separator.
+        let out = render_subscription_with_config(
+            &nodes,
+            &profile(""),
+            None,
+            200,
+            &GradeThresholds::default(),
+            "",
+            "base64",
+            &cfg,
+            None,
+        )
+        .unwrap();
+        let RenderedSubscription::Base64(b64) = out else {
+            panic!("base64")
+        };
+        use base64::Engine;
+        let decoded = String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(&b64)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            decoded.contains(" ;; "),
+            "custom separator must be preserved: {decoded}"
+        );
+        assert_eq!(decoded.split(" ;; ").count(), 2, "both links: {decoded}");
+    }
+
+    /// Default config keeps the built-in templates and the `"\n"` separator.
+    #[test]
+    fn default_config_keeps_default_behaviour() {
+        let nodes = sample_nodes();
+        let out = render_subscription_with_config(
+            &nodes,
+            &profile(""),
+            None,
+            200,
+            &GradeThresholds::default(),
+            "",
+            "yaml",
+            &RenderConfig::default(),
+            None,
+        )
+        .unwrap();
+        let RenderedSubscription::Mihomo(yaml) = out else {
+            panic!("yaml")
+        };
+        assert!(yaml.contains("AUTO") && yaml.contains("FALLBACK"));
+
+        let out = render_subscription_with_config(
+            &nodes,
+            &profile(""),
+            None,
+            200,
+            &GradeThresholds::default(),
+            "",
+            "base64",
+            &RenderConfig::default(),
+            None,
+        )
+        .unwrap();
+        let RenderedSubscription::Base64(b64) = out else {
+            panic!("base64")
+        };
+        use base64::Engine;
+        let decoded = String::from_utf8(
+            base64::engine::general_purpose::STANDARD
+                .decode(&b64)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            decoded.lines().count(),
+            2,
+            "default separator is a newline: {decoded}"
+        );
+        assert!(!decoded.contains(" ;; "), "no custom separator by default");
     }
 
     fn profile(ast: &str) -> ProfileSpec {

@@ -65,7 +65,9 @@ fn limits_enforced() {
     // 33 leaves.
     let mut conds = Vec::new();
     for i in 0..33 {
-        conds.push(format!(r#"{{"field":"region","operator":"eq","value":"r{i}"}}"#));
+        conds.push(format!(
+            r#"{{"field":"region","operator":"eq","value":"r{i}"}}"#
+        ));
     }
     let wide = format!(r#"{{"operator":"or","conditions":[{}]}}"#, conds.join(","));
     let r = parse(&wide);
@@ -86,7 +88,10 @@ fn eval_matches() {
         streaming: HashMap::new(),
     };
     assert!(matches(&ok, &ast));
-    let bad = NodeView { region: Some("US".into()), ..ok.clone() };
+    let bad = NodeView {
+        region: Some("US".into()),
+        ..ok.clone()
+    };
     assert!(!matches(&bad, &ast));
 }
 

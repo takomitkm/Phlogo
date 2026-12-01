@@ -16,9 +16,21 @@ fn params() -> ScoreParams {
 #[test]
 fn ewma_baseline_fixture() {
     let records = vec![
-        DeepCheck { avg_latency_ms: 100, jitter_ms: 20, speed_kbps: 163840 },
-        DeepCheck { avg_latency_ms: 200, jitter_ms: 40, speed_kbps: 0 },
-        DeepCheck { avg_latency_ms: 500, jitter_ms: 100, speed_kbps: 0 },
+        DeepCheck {
+            avg_latency_ms: 100,
+            jitter_ms: 20,
+            speed_kbps: 163840,
+        },
+        DeepCheck {
+            avg_latency_ms: 200,
+            jitter_ms: 40,
+            speed_kbps: 0,
+        },
+        DeepCheck {
+            avg_latency_ms: 500,
+            jitter_ms: 100,
+            speed_kbps: 0,
+        },
     ];
     let out = compute_score(&records, &params());
     assert!(
@@ -39,22 +51,37 @@ fn ewma_baseline_fixture() {
 /// Acceptance B: unreachable record maps to worst case; no panic/division by zero.
 #[test]
 fn unreachable_record_worst_case() {
-    let records = vec![DeepCheck { avg_latency_ms: -1, jitter_ms: -1, speed_kbps: 0 }];
+    let records = vec![DeepCheck {
+        avg_latency_ms: -1,
+        jitter_ms: -1,
+        speed_kbps: 0,
+    }];
     let out = compute_score(&records, &params());
     // latencyX=1 -> latencyScore=0; jitterX=1 -> stability=(1-t)*sqrt(0)=0; quality=0;
     // speedX=0 -> speedScore=0 => score = 0.
-    assert!(out.score.abs() < 1e-9, "worst case must score ~0, got {}", out.score);
+    assert!(
+        out.score.abs() < 1e-9,
+        "worst case must score ~0, got {}",
+        out.score
+    );
 }
 
 /// Acceptance C: result rounds to 6 decimals.
 #[test]
 fn rounds_to_6_decimals() {
     let records: Vec<DeepCheck> = (0..7)
-        .map(|i| DeepCheck { avg_latency_ms: 37 + i, jitter_ms: 11 + i, speed_kbps: 1000 + i })
+        .map(|i| DeepCheck {
+            avg_latency_ms: 37 + i,
+            jitter_ms: 11 + i,
+            speed_kbps: 1000 + i,
+        })
         .collect();
     let out = compute_score(&records, &params());
     let scaled = out.score * 1e6;
-    assert!((scaled - scaled.round()).abs() < 1e-6, "must be 6-decimal rounded");
+    assert!(
+        (scaled - scaled.round()).abs() < 1e-6,
+        "must be 6-decimal rounded"
+    );
     assert!(clamp01(1.5) == 1.0 && clamp01(-0.1) == 0.0);
 }
 
@@ -94,35 +121,43 @@ async fn node_avg_ignores_zero_scores() {
         crate::TagScoreInput {
             node_id: node,
             checker_tag: "tagA".into(),
-            records: vec![DeepCheck { avg_latency_ms: 100, jitter_ms: 20, speed_kbps: 163840 }],
+            records: vec![DeepCheck {
+                avg_latency_ms: 100,
+                jitter_ms: 20,
+                speed_kbps: 163840,
+            }],
         },
         crate::TagScoreInput {
             node_id: node,
             checker_tag: "tagB".into(),
-            records: vec![DeepCheck { avg_latency_ms: -1, jitter_ms: -1, speed_kbps: 0 }],
+            records: vec![DeepCheck {
+                avg_latency_ms: -1,
+                jitter_ms: -1,
+                speed_kbps: 0,
+            }],
         },
     ];
-    crate::compute_and_update_tag_scores(&pool, &inputs, &params()).await.unwrap();
+    crate::compute_and_update_tag_scores(&pool, &inputs, &params())
+        .await
+        .unwrap();
 
     let score: f64 = sqlx::query_scalar("SELECT score FROM nodes WHERE id=$1")
         .bind(node)
         .fetch_one(&pool)
         .await
         .unwrap();
-    let tag_a: f64 = sqlx::query_scalar(
-        "SELECT score FROM node_scores WHERE node_id=$1 AND checker_tag='tagA'",
-    )
-    .bind(node)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let tag_b: f64 = sqlx::query_scalar(
-        "SELECT score FROM node_scores WHERE node_id=$1 AND checker_tag='tagB'",
-    )
-    .bind(node)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
+    let tag_a: f64 =
+        sqlx::query_scalar("SELECT score FROM node_scores WHERE node_id=$1 AND checker_tag='tagA'")
+            .bind(node)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let tag_b: f64 =
+        sqlx::query_scalar("SELECT score FROM node_scores WHERE node_id=$1 AND checker_tag='tagB'")
+            .bind(node)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert!(tag_a > 0.9, "good tag must score high, got {tag_a}");
     assert!(tag_b.abs() < 1e-9, "dead tag must score 0, got {tag_b}");
     assert!(

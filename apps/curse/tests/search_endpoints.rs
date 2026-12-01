@@ -9,7 +9,13 @@ use app_config::Config;
 async fn spawn() -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let app = curse::router::build(Config::default());
+    let mut cfg = Config::default();
+    // Wire the test DB: Config::default() hard-codes a DSN that only matches the
+    // dev database, so on a fresh DB the server reads an empty/other database.
+    if let Ok(dsn) = std::env::var("DATABASE_URL") {
+        cfg.database.dsn = dsn;
+    }
+    let app = curse::router::build(cfg);
     tokio::spawn(async move {
         let _ = axum::serve(
             listener,

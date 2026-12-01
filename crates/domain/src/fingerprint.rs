@@ -11,7 +11,16 @@ use crate::node::{Credential, NormalizedNode, TlsSettings, Transport};
 use percent_encoding::percent_decode_str;
 use sha2::{Digest, Sha256};
 
-pub const CURRENT_FINGERPRINT_VERSION: u8 = 1;
+pub const CURRENT_FINGERPRINT_VERSION: u8 = 2;
+
+/// v2 (2026-11-30 audit): the canonical formula is unchanged from v1 (it always
+/// included `canon_net(network_options)`), but v2 marks the epoch where the parsers
+/// actually populate `network_options` with connection-affecting parameters (ss
+/// cipher, vmess alterId, vless flow, hysteria obfs, tuic congestion, ...). Nodes
+/// stored before v2 carry `fingerprint_version = 1` and a hash computed with an
+/// EMPTY `network_options`; a v2 re-fetch of the same node yields a different hash, so
+/// old rows must be rebuilt via the v2 migration (`rebuild_fingerprint_v2`) to match.
+pub const LEGACY_FINGERPRINT_VERSION: u8 = 1;
 
 /// Repeated percent-decode until stable (max 16 rounds). Prevents multi-level
 /// `%25` escapes from producing different hashes. Mirrors Go `normalizeCredential`:

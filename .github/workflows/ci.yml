@@ -1,0 +1,263 @@
+# Phlogo CI — round-2 audit automated acceptance.
+#
+# Runs on GitHub-hosted ubuntu runners (plenty of RAM for the Rust release image
+# builds that the 2 GiB local podman VM could not do). Postgres is a disposable
+# service container; NO production database is ever touched.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  lint:
+    name: fmt + clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pin the toolchain to match the machine where the repo is formatted,
+      # otherwise a newer stable rustfmt changes formatting rules and makes
+      # `cargo fmt --check` fail on code that is already formatted.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt
+        run: |
+          set -o pipefail
+          cargo fmt --all -- --check 2>&1 | tee /tmp/fmt.diff || {
+            echo "::error::cargo fmt --check differences:"
+            sed 's/^/::error::/' /tmp/fmt.diff
+            exit 1
+          }
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: workspace tests (postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: phlogo
+          POSTGRES_PASSWORD: testpg
+          POSTGRES_DB: phlogo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U phlogo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      DATABASE_URL: postgres://phlogo:testpg@localhost:5432/phlogo
+      PHLOGO_TEST_JOBS_DSN: postgres://phlogo:testpg@localhost:5432/phlogo_jobs
+      PHLOGO_AUTH_JWT_SECRET: test-jwt-secret-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: create disposable queue database
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+          PGPASSWORD=testpg psql -h localhost -U phlogo -d phlogo -c 'CREATE DATABASE phlogo_jobs;'
+      - name: cargo test (serial; tests share the disposable DB)
+        run: cargo test --workspace -- --test-threads=1
+
+  deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  docker:
+    name: docker build + compose config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build curse image
+        run: docker build -f deploy/Dockerfile.curse -t phlogo-curse:ci .
+      - name: build worker image
+        run: docker build -f deploy/Dockerfile.worker -t phlogo-worker:ci .
+      - name: compose config is valid
+        # compose.yaml marks secrets with ${VAR:?...}; .env.example ships PAYLOAD_KEY empty.
+        # Export CI placeholders so config validation exercises the real interpolation path.
+        env:
+          POSTGRES_PASSWORD: cipgsecret
+          SERVICE_SECRET: ciservicesecret
+          ADMIN_PASSWORD: ciadminpass
+          JWT_SECRET: cijwtsecret
+          PAYLOAD_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+          CHECKER_WS_URL: ws://miaospeed:65432/
+        run: docker compose -f deploy/compose.yaml config >/dev/null
+
+  smoke:
+    name: clean-room stack up + API smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: prepare .env (CI placeholder secrets)
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i 's|^PAYLOAD_KEY=.*|PAYLOAD_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff|' deploy/.env
+          sed -i 's|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=cipgsecret|' deploy/.env
+          sed -i 's|^SERVICE_SECRET=.*|SERVICE_SECRET=ciservicesecret|' deploy/.env
+          sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=ciadminpass|' deploy/.env
+          sed -i 's|^JWT_SECRET=.*|JWT_SECRET=cijwtsecret|' deploy/.env
+      - name: bring the API-serving stack up and wait for health
+        # ghcr.io/miaokobot/miaospeed is a private/self-built image (see compose.yaml
+        # comment) that CI has no credentials to pull, so start only the services the
+        # API smoke needs: postgres (business DB), curse (API), caddy (edge). Worker
+        # and miaospeed must be provisioned by operators at deploy time.
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait postgres curse caddy
+      - name: /health
+        run: curl -fsS http://127.0.0.1:21380/health
+      - name: /api-docs/openapi.json reachable from the edge
+        run: curl -fsS http://127.0.0.1:21380/api-docs/openapi.json | head -c 200
+      - name: login returns a token
+        run: |
+          curl -fsS -X POST http://127.0.0.1:21380/api/v1/auth/login \
+            -H 'content-type: application/json' \
+            -d '{"password":"ciadminpass"}' | head -c 200
+      - name: dump logs on failure
+        if: failure()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env logs --no-color
+      - name: tear down
+        if: always()
+        run: docker compose -f deploy/compose.yaml --env-file deploy/.env down -v
+
+  subscription-loop:
+    name: real subscription loop (api + worker + postgres + apalis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      BASE_URL: http://127.0.0.1:21380
+      ADMIN_PASSWORD: ciadminpass
+      POSTGRES_PASSWORD: cipgsecret
+      SERVICE_SECRET: ciservicesecret
+      JWT_SECRET: cijwtsecret
+      PAYLOAD_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      # The ONLY substituted peer: a host-side mock WS checker. The compose overlay
+      # adds host.docker.internal to the worker so it reaches the runner port.
+      CHECKER_WS_URL: ws://host.docker.internal:65432/
+      TEST_DATABASE_DSN: postgres://phlogo:cipgsecret@localhost:5432/phlogo
+      TEST_JOBS_DSN: postgres://phlogo:cipgsecret@localhost:5432/phlogo_jobs
+      STAGE_FILE: /tmp/phlogo-ci-loop-stage
+      SECRETS_FILE: /tmp/phlogo-ci-loop-secrets
+      CHECKER_RULES: /tmp/phlogo-ci-loop-rules.json
+      CHECKER_LOG: /tmp/phlogo-ci-loop-checker.log
+      MOCK_PID: /tmp/phlogo-ci-loop-mock.pid
+    steps:
+      - uses: actions/checkout@v4
+      - name: prepare .env (CI placeholder secrets)
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i 's|^PAYLOAD_KEY=.*|PAYLOAD_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff|' deploy/.env
+          sed -i 's|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=cipgsecret|' deploy/.env
+          sed -i 's|^SERVICE_SECRET=.*|SERVICE_SECRET=ciservicesecret|' deploy/.env
+          sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=ciadminpass|' deploy/.env
+          sed -i 's|^JWT_SECRET=.*|JWT_SECRET=cijwtsecret|' deploy/.env
+          sed -i 's|^CHECKER_WS_URL=.*|CHECKER_WS_URL=ws://host.docker.internal:65432/|' deploy/.env
+      - name: require disposable test DSNs (missing DSN fails, never skips)
+        run: |
+          : > "$SECRETS_FILE"
+          if [ -z "${TEST_DATABASE_DSN:-}" ] || [ -z "${TEST_JOBS_DSN:-}" ]; then
+            echo "::error::test DSN missing - refusing to skip the subscription loop"
+            exit 1
+          fi
+          case "$TEST_DATABASE_DSN" in
+            postgres://*) ;;
+            *) echo "::error::TEST_DATABASE_DSN is not a postgres DSN"; exit 1 ;;
+          esac
+          case "$TEST_JOBS_DSN" in
+            postgres://*) ;;
+            *) echo "::error::TEST_JOBS_DSN is not a postgres DSN"; exit 1 ;;
+          esac
+          if [ "$TEST_DATABASE_DSN" = "$TEST_JOBS_DSN" ]; then
+            echo "::error::business and jobs DSNs must be distinct"
+            exit 1
+          fi
+          echo "preflight: two distinct disposable DSNs present"
+      - name: start local liveness checker (only substituted external peer)
+        run: |
+          python3 scripts/ci/subscription_loop.py mock-checker \
+            --port 65432 --rules "$CHECKER_RULES" --log "$CHECKER_LOG" \
+            > /tmp/phlogo-ci-loop-mock.out 2>&1 &
+          echo $! > "$MOCK_PID"
+          ready=0
+          for attempt in $(seq 1 50); do
+            if python3 -c 'import socket,sys; s=socket.socket(); s.settimeout(0.2); sys.exit(0 if s.connect_ex(("127.0.0.1",65432))==0 else 1)'; then
+              ready=1
+              break
+            fi
+            sleep 0.2
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::mock liveness checker did not bind 127.0.0.1:65432"
+            cat /tmp/phlogo-ci-loop-mock.out
+            exit 1
+          fi
+          echo "mock liveness checker ready"
+      - name: bring up disposable stack (postgres + api + edge + worker)
+        run: |
+          docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
+            --env-file deploy/.env up -d --build --wait postgres curse caddy
+          docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
+            --env-file deploy/.env up -d --build worker
+      - name: require worker container running (a dead worker must fail CI)
+        run: |
+          cid=$(docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
+            --env-file deploy/.env ps -q worker)
+          if [ -z "$cid" ]; then
+            echo "::error::worker container missing - failing instead of skipping"
+            exit 1
+          fi
+          state=$(docker inspect -f '{{.State.Running}}' "$cid")
+          if [ "$state" != "true" ]; then
+            echo "::error::worker container is not running (state=$state)"
+            exit 1
+          fi
+          echo "worker container running: $cid"
+      - name: edge health
+        run: curl -fsS "$BASE_URL/health"
+      - name: run real subscription loop
+        # Bounded polling of fetch run / node rows / check results; no fixed sleep.
+        run: |
+          python3 scripts/ci/subscription_loop.py run \
+            --base-url "$BASE_URL" \
+            --admin-password "$ADMIN_PASSWORD" \
+            --rules "$CHECKER_RULES" \
+            --stage-file "$STAGE_FILE" \
+            --secrets-file "$SECRETS_FILE" \
+            --checker-log "$CHECKER_LOG" \
+            --poll-seconds 120
+      - name: dump stage + redacted logs on failure
+        if: failure()
+        run: |
+          echo "STAGE: $(cat "$STAGE_FILE" 2>/dev/null || echo unknown)"
+          {
+            docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
+              --env-file deploy/.env logs --no-color
+            echo "--- mock checker log ---"
+            cat "$CHECKER_LOG" 2>/dev/null || true
+            echo "--- mock stdout ---"
+            cat /tmp/phlogo-ci-loop-mock.out 2>/dev/null || true
+          } 2>&1 | python3 scripts/ci/subscription_loop.py redact \
+            --secrets-file "$SECRETS_FILE"
+      - name: tear down disposable stack
+        if: always()
+        run: |
+          if [ -f "$MOCK_PID" ]; then
+            kill "$(cat "$MOCK_PID")" 2>/dev/null || true
+          fi
+          docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
+            --env-file deploy/.env down -v

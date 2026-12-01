@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use distribution::subscription::RenderConfig;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -41,24 +42,77 @@ pub fn default_config(format: &str) -> Value {
     }
 }
 
+/// Fetch the stored config row for `format`, if any.
+/// `Ok(None)` = no override row exists (defaults are allowed); `Err` = database
+/// failure, which callers must surface instead of treating as "no override".
+pub async fn stored_config(pool: &PgPool, format: &str) -> Result<Option<Value>, sqlx::Error> {
+    sqlx::query_scalar("SELECT config FROM format_configs WHERE format=$1")
+        .bind(format)
+        .fetch_optional(pool)
+        .await
+}
+
+fn template_field(cfg: &Value) -> Option<String> {
+    cfg.get("template")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+async fn stored_template(pool: &PgPool, format: &str) -> Result<Option<String>, sqlx::Error> {
+    Ok(stored_config(pool, format)
+        .await?
+        .and_then(|cfg| template_field(&cfg)))
+}
+
 /// Template text for the renderer, preferring the stored override.
-pub async fn template_of(pool: &PgPool, format: &str) -> String {
-    let stored: Option<Value> =
-        sqlx::query_scalar("SELECT config FROM format_configs WHERE format=$1")
-            .bind(format)
-            .fetch_optional(pool)
-            .await
-            .ok()
-            .flatten();
-    let cfg = stored.unwrap_or_else(|| default_config(format));
-    if let Some(t) = cfg.get("template").and_then(Value::as_str) {
-        return t.to_string();
+/// A database error is returned to the caller — it is NOT treated as "no override".
+pub async fn template_of(pool: &PgPool, format: &str) -> Result<String, sqlx::Error> {
+    if let Some(t) = stored_template(pool, format).await? {
+        return Ok(t);
     }
-    default_config(format)
+    Ok(default_config(format)
         .get("template")
         .and_then(Value::as_str)
         .unwrap_or_default()
-        .to_string()
+        .to_string())
+}
+
+/// Base64 separator in the stored config, or the default `"\n"` when the field is
+/// absent. `Ok(None)` = the config row does not exist (caller keeps the default);
+/// a database error is surfaced, never disguised as "no override".
+async fn base64_separator(pool: &PgPool) -> Result<Option<String>, sqlx::Error> {
+    let stored = stored_config(pool, "base64").await?;
+    let Some(cfg) = stored else {
+        return Ok(None);
+    };
+    let sep = cfg.get("separator").and_then(Value::as_str);
+    Ok(Some(sep.unwrap_or("\n").to_string()))
+}
+
+/// Render inputs for `distribution::subscription`, for ONE requested output format.
+/// Loads only that format's row: no row -> embedded default; DB failure -> `Err`
+/// (the caller returns 500 instead of pretending the override is absent).
+pub async fn render_config(pool: &PgPool, fmt: &str) -> Result<RenderConfig, sqlx::Error> {
+    let mut cfg = RenderConfig::default();
+    match fmt {
+        "yaml" => {
+            if let Some(t) = stored_template(pool, "clash").await? {
+                cfg.clash_template = t;
+            }
+        }
+        "json" => {
+            if let Some(t) = stored_template(pool, "singbox").await? {
+                cfg.singbox_template = t;
+            }
+        }
+        "base64" => {
+            if let Some(sep) = base64_separator(pool).await? {
+                cfg.base64_separator = sep;
+            }
+        }
+        _ => {}
+    }
+    Ok(cfg)
 }
 
 /// Reject a template the renderer would choke on (fail at write time, not at serve time).
@@ -137,12 +191,11 @@ pub async fn get(State(st): State<AppState>, Path(format): Path<String>) -> Resp
     if !supported(&format) {
         return err400(format!("unknown format: {format}"));
     }
-    let row: Result<Option<EntryRow>, _> = sqlx::query_as(
-        "SELECT format, config, updated_at FROM format_configs WHERE format=$1",
-    )
-    .bind(&format)
-    .fetch_optional(st.pool())
-    .await;
+    let row: Result<Option<EntryRow>, _> =
+        sqlx::query_as("SELECT format, config, updated_at FROM format_configs WHERE format=$1")
+            .bind(&format)
+            .fetch_optional(st.pool())
+            .await;
     match row {
         Ok(Some((_, cfg, at))) => Json(entry(&format, cfg, Some(at))).into_response(),
         Ok(None) => Json(entry(&format, default_config(&format), None)).into_response(),

@@ -5,6 +5,12 @@
 [advisories]
 version = 2
 yanked = "warn"
+# chrono 0.4.x is flagged unmaintained (RUSTSEC-2026-0543); ALL versions are affected
+# and there is no safe upgrade. Migrating date handling to jiff/time across the
+# workspace is a separate reviewed task, not something cargo-deny can gate on.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained, no safe upgrade; jiff/time migration tracked separately" },
+]
 
 [licenses]
 version = 2
@@ -21,6 +27,11 @@ allow = [
     "Zlib",
     "CC0-1.0",
     "OpenSSL",
+    # The workspace's own crates inherit this license (AGPL-3.0-only is the valid
+    # SPDX form of the project's AGPL-3.0 choice); other copyleft stays review-gated.
+    "AGPL-3.0-only",
+    # webpki-roots ships Mozilla's CA root data under CDLA-Permissive-2.0.
+    "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
 

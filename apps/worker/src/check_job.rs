@@ -11,8 +11,46 @@ use checker_miaospeed::{MiaoSpeedAdapter, SubmitRequest, VendorNode};
 use database::check::CheckResultRow;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+/// Error returned when an idempotency key is re-used with a different request.
+/// API layers downcast to this to answer 409 instead of 500.
+#[derive(Debug)]
+pub struct RequestConflictError(pub String);
+impl std::fmt::Display for RequestConflictError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+impl std::error::Error for RequestConflictError {}
+
+/// Canonical fingerprint of a manual trigger request (M3.1-4).
+///
+/// `node_ids` is SORTED before hashing so two requests that name the same nodes in a
+/// different order are the same logical request. `batch_size` is included because it
+/// changes the batch boundaries (and therefore the run_id set). The output is a
+/// lowercase hex sha256 — fixed length regardless of how many nodes were supplied.
+///
+/// This is deliberately a **request** fingerprint, not a job fingerprint: it is
+/// computed from the raw client input (before any schedulability filtering), so
+/// "same key + different node list" is caught even when the added nodes would be
+/// filtered out anyway.
+pub fn request_fingerprint(node_ids: &[Uuid], batch_size: usize) -> String {
+    // Sort a copy; never mutate the caller's slice.
+    let mut ids = node_ids.to_vec();
+    ids.sort();
+    let mut h = Sha256::new();
+    h.update(b"phlogo-check-trigger-v1:");
+    h.update(batch_size.to_string().as_bytes());
+    h.update(b":");
+    for id in &ids {
+        h.update(id.as_bytes());
+        h.update(b",");
+    }
+    format!("{:x}", h.finalize())
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CheckJob {
@@ -814,12 +852,78 @@ use apalis::prelude::Storage as _;
 /// Uses the same claim/re-push protocol as the periodic pass (M3.1 fix #4), so a
 /// manual trigger that dies between claim and push is recovered by the next periodic
 /// pass over the same label — or by re-invoking the trigger.
-pub async fn trigger_check_batch(
+/// Atomically stamp the request fingerprint onto every run row of a manual trigger,
+/// BEFORE any job is pushed.
+///
+/// Returns `Ok(false)` when a row for this label already carries a DIFFERENT
+/// fingerprint — i.e. the same idempotency key was re-used for a different request.
+/// `Ok(true)` means all rows now carry `fingerprint` (either freshly inserted, or
+/// already matching). Rows with a NULL fingerprint (created before migration 0016, or
+/// by the periodic scheduler) are treated as compatible.
+///
+/// Concurrency: the `INSERT ... ON CONFLICT DO NOTHING` is the atomic decision — the
+/// first writer's fingerprint wins; a racing second request then fails the SELECT.
+async fn prepare_request_fingerprint(
+    pool: &PgPool,
+    jobs: &[CheckJob],
+    fingerprint: &str,
+) -> sqlx::Result<bool> {
+    if jobs.is_empty() {
+        return Ok(true);
+    }
+    let ids: Vec<Uuid> = jobs.iter().map(|j| j.run_id).collect();
+    let tags: Vec<String> = jobs.iter().map(|j| j.checker_tag.clone()).collect();
+    let counts: Vec<i32> = jobs.iter().map(|j| j.node_ids.len() as i32).collect();
+    let inserted: Vec<Uuid> = sqlx::query_scalar(
+        "INSERT INTO check_runs \
+           (id,checker_tag,node_count,status,started_at,push_state,request_fingerprint) \
+         SELECT u.id, u.tag, u.n, 'started', now(), 'pending', $4 \
+           FROM unnest($1::uuid[], $2::text[], $3::int[]) AS u(id, tag, n) \
+         ON CONFLICT (id) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(ids.as_slice())
+    .bind(tags.as_slice())
+    .bind(counts.as_slice())
+    .bind(fingerprint)
+    .fetch_all(pool)
+    .await?;
+    let conflicts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM check_runs \
+         WHERE id = ANY($1::uuid[]) \
+           AND request_fingerprint IS NOT NULL \
+           AND request_fingerprint <> $2",
+    )
+    .bind(ids.as_slice())
+    .bind(fingerprint)
+    .fetch_one(pool)
+    .await?;
+    if conflicts > 0 {
+        // Roll back OUR OWN inserts so a rejected request leaves no rows behind.
+        // Rows that already existed (and caused the conflict) are never touched.
+        if !inserted.is_empty() {
+            sqlx::query("DELETE FROM check_runs WHERE id = ANY($1::uuid[])")
+                .bind(inserted.as_slice())
+                .execute(pool)
+                .await?;
+        }
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+/// `trigger_check_batch` with request-fingerprint enforcement (M3.1-4).
+///
+/// `fingerprint` of `None` means "no enforcement" (periodic scheduler / old callers):
+/// no row is stamped and no conflict is checked. When `Some`, every run row is stamped
+/// atomically BEFORE any push; a mismatch aborts the whole call with no side effects.
+pub async fn trigger_check_batch_checked(
     jobs_dsn: &str,
     pool: &PgPool,
     node_ids: Option<Vec<Uuid>>,
     batch_size: usize,
     period_label: &str,
+    fingerprint: Option<&str>,
 ) -> anyhow::Result<(usize, usize, usize)> {
     let jobs_pool = database::connect_lazy(jobs_dsn)?;
     let mut storage = jobs_storage(jobs_pool);
@@ -848,16 +952,31 @@ pub async fn trigger_check_batch(
         _ => schedulable,
     };
     let schedule_id = schedule_id_for_label(period_label);
-    let mut pushed = 0usize;
-    let mut skipped = 0usize;
-    for (batch, chunk) in ids.chunks(cfg.batch_size).enumerate() {
-        let job = CheckJob {
+    // Materialise all jobs first: the fingerprint check must cover the WHOLE request
+    // before any push happens (all-or-nothing, never "push half then 409").
+    let jobs: Vec<CheckJob> = ids
+        .chunks(cfg.batch_size)
+        .enumerate()
+        .map(|(batch, chunk)| CheckJob {
             run_id: scheduled_run_id(schedule_id, batch),
             schedule_id,
             checker_tag: "default".into(),
             node_ids: chunk.to_vec(),
             presets: vec!["TEST_PING_RTT".into()],
-        };
+        })
+        .collect();
+    if let Some(fp) = fingerprint {
+        if !prepare_request_fingerprint(pool, &jobs, fp).await? {
+            return Err(RequestConflictError(format!(
+                "idempotency key '{period_label}' was already used with a different \
+                 request (node_ids and/or batch_size); use a new key"
+            ))
+            .into());
+        }
+    }
+    let mut pushed = 0usize;
+    let mut skipped = 0usize;
+    for job in jobs {
         if let Some(claim) = claim_for_push(pool, &job).await? {
             // A failed push must NOT leave the row in 'dispatching': nothing re-pushes
             // an expired delivery lease (no recovery scanner), and the periodic
@@ -882,4 +1001,16 @@ pub async fn trigger_check_batch(
         }
     }
     Ok((pushed, skipped, ids.len()))
+}
+
+/// Backwards-compatible wrapper: no fingerprint enforcement (periodic scheduler and
+/// existing tests). API callers use `trigger_check_batch_checked` instead.
+pub async fn trigger_check_batch(
+    jobs_dsn: &str,
+    pool: &PgPool,
+    node_ids: Option<Vec<Uuid>>,
+    batch_size: usize,
+    period_label: &str,
+) -> anyhow::Result<(usize, usize, usize)> {
+    trigger_check_batch_checked(jobs_dsn, pool, node_ids, batch_size, period_label, None).await
 }
