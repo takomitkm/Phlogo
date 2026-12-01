@@ -230,3 +230,23 @@
 - **未验证（不计为通过）**：**整条端到端链路**——真实 compose 拉起、worker 消费 Apalis、fetch/check 落库、两个档案的订阅筛选、吊销后 401。该 job 本身即为证据来源，**必须由真实 CI 运行证明**，静态检查不能替代。
 - **Residual risk**：① 依赖 runner Docker 支持 `host.docker.internal:host-gateway`（ubuntu-latest 满足；若不可用则 worker 连不上 mock，轮询超时使 CI 失败，符合「不静默变绿」）；② worker 带 `restart: unless-stopped`，崩溃重启瞬间容器检查仍可能为 running，靠后续有界轮询拦住；③ 宿主 65432 端口被占用则 mock 就绪检查失败并明确报错；④ 订阅断言基于 YAML 中 server 主机名（`ci-alive.example`/`ci-dead.example`），依赖 `node_status` 由 check 正常写入；⑤ `.env` 仅在 CI checkout 中覆盖，未改本地 `deploy/.env`。
 - **Commit**：`f7cdbad`。
+
+### P0-03 真实 CI 抓出的生产缺陷：GET /nodes 恒 500（COLS 漂移）
+- **发现方式**：卡 05 的 `subscription-loop` CI job 首次运行（`f7cdbad` / run `46627040634`）——**登录 ✅、建内联源 ✅、触发抓取 ✅、抓取完成 `node_count=2` ✅**，随后 `wait-nodes` 阶段失败：`HTTP 500: no column found for name: membership`。这是在此之前**所有 235 个测试都全绿**却真实存在的接口缺陷。
+- **Root cause**：`crates/database/src/repositories/node.rs` 的 `COLS` 只选了 8 列，但 `NodeRow` 有 10 个字段——`membership` / `orphaned_at` 由**迁移 0003** 加入，`COLS` 从未同步更新。`NodeRepository::list()` 与 `get()` 因此**每次**都在 sqlx `FromRow` 阶段失败，导致 `GET /api/v1/nodes` 与 `GET /api/v1/nodes/{id}` 在真实部署中完全不可用。**没有任何测试覆盖这两个方法**，所以单测/CI 测试一路绿灯。
+- **Fix**（提交 `4785a5f`）：`COLS` 补齐 `membership, orphaned_at`，并在 `crates/database/tests/pg_crud.rs` 新增 `node_list_and_get_map_all_row_fields` 覆盖 `list()` / `get()` 与迁移 0003 默认值。
+- **回归测试非空的证明**（关键，不能只写「测试通过」）：**临时把 `COLS` 还原成修复前形式**后重跑，该测试**失败**并复现 CI 的原始错误 `no column found for name: membership`（`EXITCODE=101`）；恢复修复后通过。这证明测试确实能抓住这个 bug，而不是空断言。
+- **Evidence**：校机 `cargo fmt --all --check` 0 diff；clippy `--workspace --all-targets -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**236 passed / 0 failed / 55 组**（比修复前多 1 个新测试）。
+- **Residual risk**：无已知残留；此缺陷的外露依赖真实端到端调用，现已由卡 05 的 CI job 持续覆盖。
+- **Commit**：`4785a5f`（共同作者 `OPaimon`）。
+
+### P1-05 后续：真实 CI 结果（最终证据）
+- 提交 `4785a5f` 的 CI run **`46644173504` → `conclusion: success`**，`gh run watch --exit-status` 返回 0；**6 个 job 全部 success**：
+  - `fmt + clippy` ✅
+  - `workspace tests (postgres)` ✅
+  - `cargo deny` ✅
+  - `docker build + compose config` ✅
+  - `clean-room stack up + API smoke` ✅
+  - **`real subscription loop (api + worker + postgres + apalis)` ✅**
+- 这证明卡 05 的端到端场景（内联源 → fetch → check → 两档案订阅筛选 → token 吊销 401）**在真实 CI 上跑通**，而不只是静态检查。
+- 同时，卡 01 的「隔离环境恢复后读到预置队列任务 + 原密钥/预置 token 下载含节点订阅」这一**备份恢复专属验收**仍未由此 job 覆盖——它验证的是正常栈的订阅闭环，不是恢复出来的栈；该项保持「未验证」，不可因为 05 通过就记为通过。

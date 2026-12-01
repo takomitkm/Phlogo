@@ -90,8 +90,11 @@
 > **验收**：下载结果包含预期节点，测活结果确实影响档案选取；吊销后同一 URL 返回 401。缺少测试 DSN 或 worker 未消费时，CI 必须失败，不得跳过并报绿。
 
 **执行状态**：已实施，提交 `f7cdbad`（新增 `subscription-loop` job + `scripts/ci/subscription_loop.py` + compose overlay）。
-**已验证（仅静态）**：`scripts/precheck_workflows.py` PASS（23 个 `run:` 块，0 warning）；`py_precheck.py` PASS；`ruff check` PASS；overlay YAML 解析通过；mock 的 WS 握手/掩码帧/终态帧往返通过；API 不可达时 fail-fast（退出码 1 + stage）。
-**未验证（不计为通过）**：**整条端到端链路**（真实 compose 拉起、worker 消费 Apalis、fetch/check 落库、两个 profile 的订阅筛选、撤销后 401）——本机无 docker 且不能跑 GitHub Actions。**该项只能由真实 CI 运行证明**。
+**最终 CI 证据（取代下述首次运行状态）**：run `46644173504`（提交 `4785a5f`）→ **success**，`gh run watch --exit-status` 返回 0，**6 个 job 全绿**，含 `real subscription loop (api + worker + postgres + apalis)` ✅。端到端场景（内联源 → fetch → check → 两档案订阅筛选 → 吊销 401）**已在真实 CI 跑通**，不再是「仅静态验证」。
+
+**首次运行抓到的真实缺陷**：run `46627040634` 上 fetch 成功（`node_count=2`）后列节点返回 `HTTP 500: no column found for name: membership`——`NodeRepository::COLS` 缺了迁移 0003 加的 `membership`/`orphaned_at`，`GET /nodes` 一直是坏的，而 235 个既有测试全绿。已由 `4785a5f` 修复 + 非空回归测试（还原修复形式后测试确实失败并复现原错误）。详见 `18-audit-round2.md` §P0-03。
+
+**首次运行时的状态（保留作过程记录）**：静态验证 PASS（`precheck_workflows.py` 23 块 0 warning、`py_precheck.py` PASS、`ruff` PASS、overlay YAML 可解析、mock WS 往返通过、API 不可达 fail-fast）；**整条端到端链路当时未验证**（本机无 docker 且不能跑 Actions）——该状态现已被上述真实 CI 结果取代。
 **环境约束记录**：`ghcr.io/miaokobot/miaospeed:latest` 为私有镜像，CI 拉取返回 403/DENIED，故测活对端必须用本地 mock，不能依赖该镜像。
 
 ## 06 · P2：明确管理前端是否属于交付物
@@ -135,8 +138,12 @@
 | 02 删除 DSN 日志 | P0 | `86f5bd3` | ✅ | 同上 **success** |
 | 03 订阅模板贯通 | P1 | `76f7f1b` | ✅ | **success** |
 | 04 Fetch 派发可恢复 | P1 | `c24e551` | ✅ | 待确认（GitHub API 未认证配额耗尽） |
-| 05 CI 真实订阅闭环 | P1 | `f7cdbad` | ✅ | **待真实 CI 运行**（本 job 自身即证据来源） |
+| 05 CI 真实订阅闭环 | P1 | `f7cdbad` → 修复 `4785a5f` | ✅ | **`success`**（run `46644173504`，6 job 全绿，含本 job）|
 | 06 UI 交付说明 | P2 | `8612116` | ✅ | 文档类，无运行时验收 |
 | 07 热路径测量 | P2 | `295192c` | ✅（仅测量） | 测量结论已记录，未改代码 |
 
-集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）235 passed / 0 failed / 55 组。
+**最终 CI 状态**：`4785a5f` 的 run `46644173504` → **success**，6 个 job 全部通过（`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop`）。这覆盖了 01/02/03/04 的代码合并后门禁，以及 05 的端到端闭环。
+
+**仍未验证（不可因为 05 通过就记为通过）**：卡 01 的**备份恢复专属验收**——「隔离环境恢复后读到预置队列任务 + 用原密钥和预置 token 下载含节点订阅」。卡 05 验证的是**正常栈**的订阅闭环，不是**恢复出来的栈**；该条仍需专门的备份恢复 CI 场景。
+
+集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**236 passed / 0 failed / 55 组**（含 `P0-03` 新增的非空回归测试）。
