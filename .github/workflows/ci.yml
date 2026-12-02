@@ -541,8 +541,15 @@ jobs:
             --auth-local=scram-sha-256 --auth-host=scram-sha-256 \
             --pwfile="$ADMINPW" -E UTF8 >/dev/null
           printf '\nhost all all 127.0.0.1/32 scram-sha-256\n' >> "$AUTHDIR/pg_hba.conf"
-          printf '\nport = 55450\nlisten_addresses = 127.0.0.1\n' >> "$AUTHDIR/postgresql.conf"
-          pg_ctl -D "$AUTHDIR" -l "$AUTHDIR/server.log" -w -t 60 start
+          {
+            echo "port = 55450"
+            echo "listen_addresses = '127.0.0.1'"
+          } >> "$AUTHDIR/postgresql.conf"
+          if ! pg_ctl -D "$AUTHDIR" -l "$AUTHDIR/server.log" -w -t 60 start; then
+            echo "::error::pg_ctl failed to start the scram cluster"
+            cat "$AUTHDIR/server.log" || true
+            exit 1
+          fi
           PGPASSWORD="$(cat "$ADMINPW")" psql -h 127.0.0.1 -p 55450 -U postgres \
             -c "CREATE ROLE card10_authr LOGIN PASSWORD 'role-pw-abc';"
           PGPASSWORD="$(cat "$ADMINPW")" psql -h 127.0.0.1 -p 55450 -U postgres \

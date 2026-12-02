@@ -724,6 +724,28 @@ class Scenario:
         add_secret(self.args.secrets_file, self.token)
         self.secrets.add(self.token)
 
+        self.stage_set("kr-resolve-worker")
+        cid = self.worker_cid()
+
+        # Stop the worker FIRST so nothing can consume or complete the fetch while we
+        # set up the exact persisted state a crash leaves behind. Freeze the restart
+        # policy or `restart: unless-stopped` undoes the stop.
+        self.stage_set("kr-stop-worker")
+        docker_call(["docker", "update", "--restart=no", cid], "kr freeze worker restart")
+        docker_call(["docker", "stop", "-t", "10", cid], "kr stop worker")
+
+        def worker_down() -> tuple[Any, str]:
+            state = self.worker_state(cid)
+            return (state if state == "false" else None), f"running={state}"
+
+        self.poll(
+            "kr-wait-worker-down",
+            WORKER_STATE_TIMEOUT,
+            "worker container stopped",
+            worker_down,
+        )
+
+        # With the worker down, create a fresh source. The API (curse) is unaffected.
         self.stage_set("kr-create-inline-source")
         content = (
             f"trojan://pw@{alive}:443#KR-ALIVE\n"
@@ -739,66 +761,39 @@ class Scenario:
         source_id = str(json_body(body, "kr create source").get("id") or "")
         if not source_id:
             raise ScenarioError("kr create source returned no id")
-
-        # Resolve the worker container and freeze its restart policy BEFORE the
-        # fetch is triggered: the worker has `restart: unless-stopped`, so a
-        # `docker kill` without this step would be undone immediately. Doing it
-        # up front also keeps the dispatch->kill window to a single command.
-        self.stage_set("kr-resolve-worker")
-        cid = self.worker_cid()
-        self.stage_set("kr-freeze-restart")
-        docker_call(["docker", "update", "--restart=no", cid], "kr freeze worker restart")
-
-        self.stage_set("kr-trigger-fetch")
-        status, body = self.admin("POST", "/api/v1/fetch/trigger")
-        self.expect(status, 200, "kr trigger fetch", body)
-        if int(json_body(body, "kr fetch trigger").get("enqueued") or 0) < 1:
-            raise ScenarioError(f"kr trigger enqueued nothing: {self.safe(body)[:300]}")
-
-        # ONE psql call gives the kill window state: 1 = dispatch committed and
-        # no finished run yet (kill now), 0 = keep waiting, -1 = fetch already
-        # finished, so the scenario cannot prove recovery and must fail loudly.
         sid = sql_literal(source_id)
-        def kill_window() -> tuple[Any, str]:
-            sql = (
-                "SELECT CASE WHEN EXISTS (SELECT 1 FROM source_fetch_dispatches "
-                f"WHERE source_id={sid}) THEN CASE WHEN EXISTS (SELECT 1 FROM "
-                f"source_fetch_runs WHERE source_id={sid} AND status='finished') "
-                "THEN -1 ELSE 1 END ELSE 0 END"
-            )
-            out = self.psql_scalar(sql, "kr kill-window query")
-            state = scalar_int(out, "kr kill-window state")
-            if state == -1:
-                raise ScenarioError(
-                    "fetch finished before the worker could be killed; "
-                    "cannot prove dispatch recovery"
-                )
-            return (state if state == 1 else None), f"state={state} raw={out}"
 
-        self.poll(
-            "kr-wait-dispatch",
-            self.args.poll_seconds,
-            "durable fetch dispatch row (kill window)",
-            kill_window,
-            interval=0.2,
+        # Mark the source not-due so the periodic claim_due_sources will NOT create a
+        # SECOND dispatch after restart. The only dispatch that exists is the one we
+        # inject below, so the run we observe is unambiguously ours.
+        self.stage_set("kr-mark-not-due")
+        self.psql_scalar(
+            f"UPDATE sources SET last_fetched_at=now() WHERE id={sid} RETURNING id",
+            "kr mark not-due",
         )
 
-        # Kill while the dispatch is durable and no finished run exists yet.
-        self.stage_set("kr-kill-worker")
-        docker_call(["docker", "kill", cid], "kr kill worker")
-
-        def worker_down() -> tuple[Any, str]:
-            state = self.worker_state(cid)
-            return (state if state == "false" else None), f"running={state}"
-
-        self.poll(
-            "kr-wait-worker-down",
-            WORKER_STATE_TIMEOUT,
-            "worker container stopped",
-            worker_down,
+        # Inject a dispatch row that is COMMITTED but was NEVER pushed -- exactly the
+        # crash window card 04 makes recoverable. run_id is ours so we can prove the
+        # effect is applied at most once.
+        self.stage_set("kr-inject-unpushed-dispatch")
+        run_id = str(uuid.uuid4())
+        rid = sql_literal(run_id)
+        self.psql_scalar(
+            "INSERT INTO source_fetch_dispatches (run_id,source_id,dispatch_kind) "
+            f"VALUES ({rid},{sid},'periodic') RETURNING run_id",
+            "kr inject dispatch",
         )
+        pre = scalar_int(
+            self.psql_scalar(
+                f"SELECT count(*) FROM source_fetch_runs WHERE id={rid}", "kr pre run count"
+            ),
+            "kr pre run count",
+        )
+        if pre != 0:
+            raise ScenarioError(f"injected run_id already had a run row ({pre})")
 
-        # Bring it back with the original policy restored.
+        # Bring the worker back. Its periodic fetch pass calls dispatch_pending, which
+        # must claim this 'pending' row, push the job and apply the fetch exactly once.
         self.stage_set("kr-restart-worker")
         docker_call(
             ["docker", "update", "--restart=unless-stopped", cid], "kr restore worker restart"
@@ -814,6 +809,27 @@ class Scenario:
             WORKER_STATE_TIMEOUT,
             "worker container running again",
             worker_up,
+        )
+
+        # The scheduler tick is 60s, so allow well over that for the recovery pass.
+        recovery_secs = max(self.args.poll_seconds, 180)
+
+        def recovery_applied() -> tuple[Any, str]:
+            n = scalar_int(
+                self.psql_scalar(
+                    f"SELECT count(*) FROM source_fetch_runs WHERE id={rid} "
+                    "AND status='finished'",
+                    "kr recovery run",
+                ),
+                "kr recovery run",
+            )
+            return (n if n == 1 else None), f"finished_runs_for_injected_run_id={n}"
+
+        self.poll(
+            "kr-wait-injected-dispatch-recovered",
+            recovery_secs,
+            "injected unpushed dispatch recovered to exactly one finished run",
+            recovery_applied,
         )
 
         # After restart the source must STILL be fetched, exactly once.
