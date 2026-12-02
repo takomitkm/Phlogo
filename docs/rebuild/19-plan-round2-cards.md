@@ -144,6 +144,8 @@
 
 **最终 CI 状态**：`4785a5f` 的 run `46644173504` → **success**，6 个 job 全部通过（`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop`）。这覆盖了 01/02/03/04 的代码合并后门禁，以及 05 的端到端闭环。
 
-**仍未验证（不可因为 05 通过就记为通过）**：卡 01 的**备份恢复专属验收**——「隔离环境恢复后读到预置队列任务 + 用原密钥和预置 token 下载含节点订阅」。卡 05 验证的是**正常栈**的订阅闭环，不是**恢复出来的栈**；该条仍需专门的备份恢复 CI 场景。
+**已闭合（卡 08）**：卡 01 的备份恢复专属验收已由新增的 `backup-restore` CI job 证明——run `46868231605` success，7 个 job 全绿，含 `two-db backup -> isolated restore proof`。该 job 在隔离项目恢复后用原始 `PAYLOAD_KEY` 与预置 token 下载到含预置节点的订阅，并回读按 source UUID 标记的 apalis 队列任务（非行数比较）；三个坏归档负例均非 0 退出且源容器/卷未变。详见 `18-audit-round2.md` §卡 08。
+
+**其余已补测的缺口（卡 09/10/11）**：卡 10（密码认证失败类真实触发 + 脱敏，3 passed）与卡 11（DB 故障 → 500 非伪装，6 passed）已由真机证据闭合，但**卡 10 尚未接入 CI**（CI 走 skip）。卡 09（真机 compose kill 恢复）代码已就绪但**默认 OFF 且未在 CI 启用**，仍属未验证。
 
 集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**236 passed / 0 failed / 55 组**（含 `P0-03` 新增的非空回归测试）。

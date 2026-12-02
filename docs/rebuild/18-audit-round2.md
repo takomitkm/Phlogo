@@ -250,3 +250,38 @@
   - **`real subscription loop (api + worker + postgres + apalis)` ✅**
 - 这证明卡 05 的端到端场景（内联源 → fetch → check → 两档案订阅筛选 → token 吊销 401）**在真实 CI 上跑通**，而不只是静态检查。
 - 同时，卡 01 的「隔离环境恢复后读到预置队列任务 + 原密钥/预置 token 下载含节点订阅」这一**备份恢复专属验收**仍未由此 job 覆盖——它验证的是正常栈的订阅闭环，不是恢复出来的栈；该项保持「未验证」，不可因为 05 通过就记为通过。
+
+### 缺口闭合：卡 08/09/10/11（第四轮补测）
+
+上一轮 7 张卡代码全部合并、CI 全绿，但留下 4 个**验收缺口**。本轮按卡补测，全部由真实证据闭合（除明确标注外）。
+
+#### 卡 08 · P0 备份恢复的 compose 级验收（闭合卡 01 唯一缺口）
+- **缺口**：卡 01 只做到宿主端 37 断言 + 真机 `pg_dump/pg_restore` 往返；「有效备份在**隔离环境恢复后**读到预置队列任务 + 用原密钥/预置 token 下载含节点订阅」未证明。卡 05 验证的是**正常栈**，不能顶替。
+- **实施**（`649b3d3`）：新增 `backup-restore` CI job + `scripts/ci/backup_restore_verify.py`（标准库，seed/snapshot/compare/assert-queue/assert-sub/redact）。流程：起一次性源栈（postgres/curse/caddy/worker）→ 真实 API 播种（内联源、fetch、节点、按 source UUID 标记的 apalis FetchJob、token）→ `backup.sh` → 断言 manifest + 两份 PGDMP → **三个负例**（截断/缺失/交换）断言 `restore.sh` 非 0 且**源容器与卷未变** → **正例**恢复到独立项目（独立命名卷 + 原 `PAYLOAD_KEY`，只起 postgres/curse 避开 21380）→ 隔离库回读 apalis job（**非行数比较**）→ compose 网络内带 PROXY v1 头请求 `/sub`，断言正文含预置节点。
+- **失败与修复**：首跑（run `46863778684`）job 在 `assert two PGDMP archives` 失败，根因是 `scripts/runtime.sh` **podman-first** 探测——runner 有 `podman` CLI 但**无 daemon**，`podman compose version` 仍成功，导致 `podman compose exec` 连 `podman.sock` 失败。修复（`9f7f0b2`）：新增 `PHLOGO_CONTAINER_RUNTIME` 显式覆盖（`podman|docker`，非法值硬报错），默认 podman-first 不变；该 job 导出 `docker`。
+- **Evidence**：CI run **`46868231605` → success**，**7 个 job 全绿**，含 `two-db backup -> isolated restore proof` ✅。`bash -n` 三脚本通过；workflow precheck PASS（39 块 0 warning）；`runtime_cmd` 覆盖行为实测正确。
+- **Residual risk**：负例的「源不变」按容器/卷名比较，不比卷内字节；隔离栈依赖 `curl --haproxy-protocol` 被 curse 接受（CI 已实测通过）。
+
+#### 卡 09 · P1 fetch 派发在真机 compose 下 kill 后可恢复
+- **缺口**：卡 04 用一次性双库 6 个故障注入测试覆盖了「push 后崩溃未 ack」等，但**真机 compose 的进程 kill** 未做。
+- **实施**（`afb2017`）：`scripts/ci/subscription_loop.py` 新增**默认 OFF** 的 `kill-recovery` 场景（新子命令 / `run --kill-recovery` / `PHLOGO_CI_FETCH_KILL_RECOVERY=1` 三种激活，均默认关，原 `run` 行为用 monkeypatch 验证不变）。流程：建内联源 → 有界轮询确认 `source_fetch_dispatches` 已落库且 run 未完成 → `docker update --restart=no` + `docker kill` → 重启 → 断言 1 条 finished run、2 条 `node_sources`、每 server 恰好 1 节点（**不重复对账**）。
+- **Evidence（仅静态）**：`py_precheck` PASS（4 循环/978 行）、`ruff` PASS、AST OK、纯函数与激活门 smoke PASS。
+- **未验证**：**真机 compose kill/recovery 未运行**——默认 OFF 且 CI 的 `run` step 未设该 env，故本轮 CI 未执行此场景。启用需在 `.github/workflows/ci.yml` 的 `run real subscription loop` step 加一行 `PHLOGO_CI_FETCH_KILL_RECOVERY: "1"`（属后续工作，未做）。
+
+#### 卡 10 · P0 密码认证失败类的真实日志验证
+- **缺口**：卡 02 的 4 个真实场景已验，但**密码认证失败**未真实触发（校机 PG 为 trust 认证）。
+- **实施**（`e138bfa`）：新增 `apps/worker/tests/startup_auth_failure.rs`，由 `PHLOGO_TEST_PG_AUTHDIR` 指向一个 `scram-sha-256` 的一次性集群；用**错密码**起真实 worker 二进制，捕获 stdout+stderr 断言。
+- **Evidence（真机触发，非单测）**：一次性 `initdb` 集群（端口 55450，角色 `card10_authr`，凭据 `card10-wrong-pw-4d7b1e93`，用后集群与角色删除）。真实 JSON：
+  `{"level":"ERROR","fields":{"message":"worker startup failed","stage":"database.connect","error":"error returned from database: password authentication failed for user \"card10_authr\""}}`，stderr 同文本，退出码 1。三条断言成立：**唯一凭据在 stdout+stderr 出现 0 次**；失败类保留 `stage=database.connect` 且**不含** `does not exist` / `timed out`；不含 `worker started`。正对照（用角色自身密码连接成功）证明集群确为密码认证。`cargo test -p worker --test startup_auth_failure` **3 passed / 0 failed**；fmt/clippy 干净。
+- **未验证**：**未接入 CI**（workflow 不在该卡写范围）；不设 env 时测试走 skip 分支并打印明确原因，但 Rust 汇总仍计为 passed——已在文件与提交信息中如实标注，**不视为 CI 已验证**。仅覆盖 `database.connect` 一个 stage。
+
+#### 卡 11 · P1 DB 故障返回 500（不被伪装成「无覆盖」）
+- **缺口**：卡 03 的该语义只有编译/clippy 验证，无集成测试。
+- **实施**（`68b7f25`）：`apps/curse/tests/subscription_render.rs` 增加 `db_failure_in_format_config_is_500_not_no_override` 与 `hidden_format_configs_guard_restores_from_drop`。用**已提交的** `ALTER TABLE ... RENAME` 隐藏表（池内所有连接可见），断言 `/sub` 返回 **500**、正文含 `format config`、**不含**默认模板标记与节点名（证明未回退默认）、`Cache-Control: no-store` 保持；恢复后同一 URL 回到 200。Drop 守卫保证 panic 也回退。
+- **Evidence**：一次性集群（端口 55444，库 `phlogo_card11`，用后删除）：`cargo test -p curse --test subscription_render -- --test-threads=1` → **6 passed / 0 failed**；PG 日志坐实故障命中目标查询：`ERROR: relation "format_configs" does not exist ... SELECT config FROM format_configs WHERE format=$1`。clippy 干净。
+- **未验证**：`.json`/`.base64` 的故障路径（共用 `stored_config`）未逐格式实测；Drop 的 panic 解栈路径未用真 panic 触发；仅校机 Windows GNU + PG 18.6。
+
+#### 本轮集成门禁与 CI
+- 校机（rust 1.99.1）：`cargo fmt --all --check` **0 diff**；`cargo clippy --workspace --all-targets -- -D warnings` **0 error**；`cargo test --workspace`（**全新一次性双库**）**241 passed / 0 failed / 56 组**（上轮 236/55，+5：卡 11 两例、卡 10 三例）。
+- CI：`68b7f25` 首跑（run `46863778684`）新 job 失败 → 修复 `9f7f0b2` → run **`46868231605` success**，**7 job 全绿**。
+- 提交均带 `Co-authored-by: OPaimon <62583707+OPaimon@users.noreply.github.com>`。
