@@ -544,6 +544,7 @@ jobs:
           {
             echo "port = 55450"
             echo "listen_addresses = '127.0.0.1'"
+            echo "unix_socket_directories = '/tmp'"
           } >> "$AUTHDIR/postgresql.conf"
           if ! pg_ctl -D "$AUTHDIR" -l "$AUTHDIR/server.log" -w -t 60 start; then
             echo "::error::pg_ctl failed to start the scram cluster"
