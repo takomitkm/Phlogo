@@ -8,6 +8,7 @@
 //! It is MEASUREMENT ONLY: it does not change the production query. Whether to
 //! optimize is decided from these numbers (see docs/rebuild/18-audit-round2.md).
 //!
+//! Set PHLOGO_HOTPATH_N to run with a larger dataset (default 300 keeps CI fast).
 //! Requires DATABASE_URL (skipped otherwise). The synthetic rows are removed at the end.
 use std::time::Instant;
 
@@ -191,30 +192,126 @@ async fn measure(pool: &PgPool, keep_prefix: &str) -> (usize, usize, usize, f64)
     (read, decrypted, kept, t0.elapsed().as_secs_f64() * 1000.0)
 }
 
+const DEFAULT_N: usize = 300;
+const CONCURRENT_CALLS: usize = 4;
+
+fn hotpath_n() -> usize {
+    match std::env::var("PHLOGO_HOTPATH_N") {
+        Ok(value) => {
+            let n: usize = value
+                .parse()
+                .expect("PHLOGO_HOTPATH_N must be a positive integer");
+            assert!(n > 0, "PHLOGO_HOTPATH_N must be positive");
+            n
+        }
+        Err(_) => DEFAULT_N,
+    }
+}
+
+fn percentile_ms(samples: &mut [f64], q: f64) -> f64 {
+    assert!(!samples.is_empty(), "percentile needs samples");
+    samples.sort_by(f64::total_cmp);
+    let idx = ((samples.len() - 1) as f64 * q).round() as usize;
+    samples[idx]
+}
+
+struct ConcurrentMeasure {
+    results: Vec<(usize, usize, usize, f64)>,
+    p50_ms: f64,
+    p95_ms: f64,
+    total_ms: f64,
+}
+
+/// Run the strict profile several times on the SAME dataset with bounded concurrency.
+async fn measure_concurrent(pool: &PgPool, keep_prefix: &str, calls: usize) -> ConcurrentMeasure {
+    assert!(calls > 0, "concurrency must be positive");
+    let t0 = Instant::now();
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..calls {
+        let pool = pool.clone();
+        let prefix = keep_prefix.to_string();
+        tasks.spawn(async move { measure(&pool, &prefix).await });
+    }
+    let mut results = Vec::with_capacity(calls);
+    while let Some(result) = tasks.join_next().await {
+        results.push(result.expect("concurrent measure task panicked"));
+    }
+    let total_ms = t0.elapsed().as_secs_f64() * 1000.0;
+    // Completion order varies; sort so the printed sample list is deterministic.
+    results.sort_by(|a, b| a.3.total_cmp(&b.3));
+    let mut latencies: Vec<f64> = results.iter().map(|sample| sample.3).collect();
+    let p50_ms = percentile_ms(&mut latencies, 0.50);
+    let p95_ms = percentile_ms(&mut latencies, 0.95);
+    ConcurrentMeasure {
+        results,
+        p50_ms,
+        p95_ms,
+        total_ms,
+    }
+}
+
 #[tokio::test]
 async fn measure_subscription_hot_path() {
     let Some(pool) = setup().await else {
         return;
     };
-    const N: usize = 300;
-    let ids = seed(&pool, N, "bench").await;
+    let n = hotpath_n();
+    let ids = seed(&pool, n, "bench").await;
 
-    // Strict profile: only the first 10 nodes match the prefix.
-    let (read, decrypted, kept, ms_strict) = measure(&pool, "bench-1").await;
-    // Permissive profile: everything matches.
-    let (read2, decrypted2, kept2, ms_permissive) = measure(&pool, "bench-").await;
+    // Keep measurements in one task: a panic there becomes a JoinError, so cleanup
+    // still runs before it is re-raised. Assertions below also run after cleanup.
+    let measure_pool = pool.clone();
+    let measurement = tokio::spawn(async move {
+        // Strict profile: only node indexes starting with "1" match the prefix.
+        let strict = measure(&measure_pool, "bench-1").await;
+        // Permissive profile: everything matches.
+        let permissive = measure(&measure_pool, "bench-").await;
+        let concurrent = measure_concurrent(&measure_pool, "bench-1", CONCURRENT_CALLS).await;
+        (strict, permissive, concurrent)
+    });
 
+    let (strict, permissive, concurrent) = measurement.await.expect("measurement task panicked");
+    cleanup(&pool, &ids).await;
+
+    let (read, decrypted, kept, ms_strict) = strict;
+    let (read2, decrypted2, kept2, ms_permissive) = permissive;
+    let sample_list = concurrent
+        .results
+        .iter()
+        .map(|sample| format!("{:.1}", sample.3))
+        .collect::<Vec<_>>()
+        .join(",");
+    let (cread, cdecrypted, ckept, _) = concurrent.results[0];
+
+    println!("HOTPATH n={n} concurrency={CONCURRENT_CALLS}");
     println!(
-        "HOTPATH n={N} strict: read={read} decrypted={decrypted} kept={kept} {ms_strict:.1}ms | \
-         permissive: read={read2} decrypted={decrypted2} kept={kept2} {ms_permissive:.1}ms"
+        "{:<11} {:>6} {:>10} {:>6} {:>12}",
+        "profile", "read", "decrypted", "kept", "latency_ms"
+    );
+    println!(
+        "{:<11} {:>6} {:>10} {:>6} {:>12.1}",
+        "strict", read, decrypted, kept, ms_strict
+    );
+    println!(
+        "{:<11} {:>6} {:>10} {:>6} {:>12.1}",
+        "permissive", read2, decrypted2, kept2, ms_permissive
+    );
+    println!(
+        "HOTPATH concurrent strict: read={cread} decrypted={cdecrypted} kept={ckept} \
+         p50={:.1}ms p95={:.1}ms total={:.1}ms samples=[{sample_list}]",
+        concurrent.p50_ms, concurrent.p95_ms, concurrent.total_ms
     );
 
-    // The measurement must at least be internally consistent: every read row that has
-    // a payload is decrypted, and kept <= decrypted.
-    assert_eq!(read, read2, "both profiles read the same rows");
-    assert!(decrypted <= read);
+    // Logical invariants only; timings are informational, not compared byte-for-byte.
+    assert_eq!(read, n, "strict reads exactly the seeded nodes");
+    assert_eq!(decrypted, n, "strict decrypts every seeded payload");
+    assert_eq!(read2, n, "permissive reads exactly the seeded nodes");
+    assert_eq!(decrypted2, n, "permissive decrypts every seeded payload");
     assert!(kept <= decrypted);
     assert!(kept2 >= kept, "a permissive profile keeps at least as much");
-
-    cleanup(&pool, &ids).await;
+    for &(r, d, k, _) in &concurrent.results {
+        assert_eq!(r, n, "concurrent strict reads exactly the seeded nodes");
+        assert_eq!(d, n, "concurrent strict decrypts every seeded payload");
+        assert!(k <= d);
+    }
 }
