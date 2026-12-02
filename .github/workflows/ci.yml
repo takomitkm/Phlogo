@@ -606,6 +606,134 @@ jobs:
             echo "::error::auth-failure test did not pass"
             exit 1
           fi
+      - name: provision disposable fixtures for the other startup stages
+        # Card 10 residual: force jobs.connect / jobs.migrate / database.migrate on
+        # the SAME throwaway scram cluster. Each stage gets its own DSN carrying a
+        # distinct one-off credential. A skipped or missing precondition is a hard
+        # failure, never a green job. Nothing here reaches a real deployment.
+        run: |
+          set -euo pipefail
+          PGBIN="$(dirname "$(ls -1 /usr/lib/postgresql/*/bin/psql | sort -V | tail -1)")"
+          export PATH="$PGBIN:$PATH"
+          AUTHDIR="$PHLOGO_TEST_PG_AUTHDIR"
+          [ -d "$AUTHDIR" ] || { echo "::error::throwaway cluster dir missing - refusing to skip"; exit 1; }
+          pg_isready -h 127.0.0.1 -p 55450 -U postgres >/dev/null || {
+            echo "::error::throwaway cluster is not reachable - refusing to skip"; exit 1;
+          }
+          # Local-only superuser access for fixture setup. The TCP rules the worker
+          # actually uses stay scram-sha-256, so every probe below still exercises
+          # real password authentication. This step runs AFTER the auth test above.
+          if ! grep -q '^local all postgres trust$' "$AUTHDIR/pg_hba.conf"; then
+            sed -i '1i local all postgres trust' "$AUTHDIR/pg_hba.conf"
+            "$PGBIN/pg_ctl" -D "$AUTHDIR" reload
+          fi
+          PSQL=(psql -h /tmp -p 55450 -U postgres -d postgres -v ON_ERROR_STOP=1)
+          "${PSQL[@]}" -c 'DROP DATABASE IF EXISTS card10_dbmig_nocreate;'
+          "${PSQL[@]}" -c 'DROP DATABASE IF EXISTS card10_jobsmig_nocreate;'
+          "${PSQL[@]}" -c 'DROP ROLE IF EXISTS card10_dbmig_r;'
+          "${PSQL[@]}" -c 'DROP ROLE IF EXISTS card10_jobsmig_r;'
+          "${PSQL[@]}" -c "CREATE ROLE card10_dbmig_r LOGIN PASSWORD 'card10-dm-3b8e05d6';"
+          "${PSQL[@]}" -c "CREATE ROLE card10_jobsmig_r LOGIN PASSWORD 'card10-jm-6a4f18c2';"
+          # Both databases are owned by postgres: on PG15+ the roles can CONNECT
+          # but cannot CREATE in the public schema, so the MIGRATION step fails
+          # AFTER a successful connection - exactly the stage under test, without
+          # relying on an ambient DSN or a real credential.
+          "${PSQL[@]}" -c 'CREATE DATABASE card10_dbmig_nocreate OWNER postgres;'
+          "${PSQL[@]}" -c 'CREATE DATABASE card10_jobsmig_nocreate OWNER postgres;'
+          cargo build -p worker
+          [ -x target/debug/worker ] || { echo "::error::worker binary missing"; exit 1; }
+          echo "provisioned: two no-create DBs + two roles with unique credentials"
+      - name: prove jobs.connect redacts its DSN (unique credential)
+        run: |
+          set -euo pipefail
+          CRED='card10-jc-9f2a71c4'
+          OUT="$RUNNER_TEMP/jobs-connect.out"
+          fail() {
+            echo "::error::$1"
+            echo "--- worker output, credential withheld ---"
+            sed "s/$CRED/[REDACTED]/g" "$OUT" 2>/dev/null | tail -40 || true
+            exit 1
+          }
+          [ -x target/debug/worker ] || fail "worker binary missing"
+          # Main DB is healthy; the jobs DSN carries a wrong UNIQUE password, so the
+          # failure must be jobs.connect, not database.connect or jobs.migrate.
+          set +e
+          env -u DATABASE_URL -u PHLOGO_CONFIG -u PHLOGO_PAYLOAD_KEY \
+            PHLOGO_DATABASE_DSN='postgres://card10_authr:role-pw-abc@127.0.0.1:55450/card10_authdb' \
+            PHLOGO_DATABASE_JOBS_DSN="postgres://card10_authr:$CRED@127.0.0.1:55450/card10_authdb" \
+            target/debug/worker >"$OUT" 2>&1
+          RC=$?
+          set -e
+          [ -s "$OUT" ] || fail "worker produced no output"
+          [ "$RC" -ne 0 ] || fail "worker exited 0 - jobs.connect did not fail"
+          grep -q '"stage":"jobs.connect"' "$OUT" || fail "jobs.connect stage missing from output"
+          if grep -q '"stage":"database.connect"' "$OUT"; then fail "failed earlier at database.connect"; fi
+          if grep -q '"stage":"jobs.migrate"' "$OUT"; then fail "reached jobs.migrate - wrong stage"; fi
+          grep -q 'worker startup failed' "$OUT" || fail "startup failure event missing"
+          if grep -q 'worker started' "$OUT"; then fail "worker claimed a healthy start"; fi
+          if grep -qF "$CRED" "$OUT"; then fail "credential leaked into worker output"; fi
+          echo "jobs.connect: stage present, credential absent, exit=$RC"
+      - name: prove jobs.migrate redacts its DSN (unique credential)
+        run: |
+          set -euo pipefail
+          CRED='card10-jm-6a4f18c2'
+          OUT="$RUNNER_TEMP/jobs-migrate.out"
+          fail() {
+            echo "::error::$1"
+            echo "--- worker output, credential withheld ---"
+            sed "s/$CRED/[REDACTED]/g" "$OUT" 2>/dev/null | tail -40 || true
+            exit 1
+          }
+          [ -x target/debug/worker ] || fail "worker binary missing"
+          # Main DB + migrations succeed. The jobs DSN authenticates with this
+          # stage's OWN role/password (so jobs.connect succeeds) but points at a
+          # DB the role cannot CREATE in, so PostgresStorage::setup fails.
+          set +e
+          env -u DATABASE_URL -u PHLOGO_CONFIG -u PHLOGO_PAYLOAD_KEY \
+            PHLOGO_DATABASE_DSN='postgres://card10_authr:role-pw-abc@127.0.0.1:55450/card10_authdb' \
+            PHLOGO_DATABASE_JOBS_DSN="postgres://card10_jobsmig_r:$CRED@127.0.0.1:55450/card10_jobsmig_nocreate" \
+            target/debug/worker >"$OUT" 2>&1
+          RC=$?
+          set -e
+          [ -s "$OUT" ] || fail "worker produced no output"
+          [ "$RC" -ne 0 ] || fail "worker exited 0 - jobs.migrate did not fail"
+          grep -q '"stage":"jobs.migrate"' "$OUT" || fail "jobs.migrate stage missing from output"
+          if grep -q '"stage":"jobs.connect"' "$OUT"; then fail "failed earlier at jobs.connect"; fi
+          if grep -q '"stage":"database.migrate"' "$OUT"; then fail "failed earlier at database.migrate"; fi
+          grep -q 'worker startup failed' "$OUT" || fail "startup failure event missing"
+          if grep -q 'worker started' "$OUT"; then fail "worker claimed a healthy start"; fi
+          if grep -qF "$CRED" "$OUT"; then fail "credential leaked into worker output"; fi
+          echo "jobs.migrate: stage present, credential absent, exit=$RC"
+      - name: prove database.migrate redacts its DSN (unique credential)
+        run: |
+          set -euo pipefail
+          CRED='card10-dm-3b8e05d6'
+          OUT="$RUNNER_TEMP/database-migrate.out"
+          fail() {
+            echo "::error::$1"
+            echo "--- worker output, credential withheld ---"
+            sed "s/$CRED/[REDACTED]/g" "$OUT" 2>/dev/null | tail -40 || true
+            exit 1
+          }
+          [ -x target/debug/worker ] || fail "worker binary missing"
+          # The MAIN DSN authenticates with this stage's OWN role/password (so
+          # database.connect succeeds) but points at a DB the role cannot CREATE
+          # in, so the embedded sqlx migration step fails. No jobs DSN is present.
+          set +e
+          env -u DATABASE_URL -u PHLOGO_CONFIG -u PHLOGO_PAYLOAD_KEY -u PHLOGO_DATABASE_JOBS_DSN \
+            PHLOGO_DATABASE_DSN="postgres://card10_dbmig_r:$CRED@127.0.0.1:55450/card10_dbmig_nocreate" \
+            target/debug/worker >"$OUT" 2>&1
+          RC=$?
+          set -e
+          [ -s "$OUT" ] || fail "worker produced no output"
+          [ "$RC" -ne 0 ] || fail "worker exited 0 - database.migrate did not fail"
+          grep -q '"stage":"database.migrate"' "$OUT" || fail "database.migrate stage missing from output"
+          if grep -q '"stage":"database.connect"' "$OUT"; then fail "failed earlier at database.connect"; fi
+          if grep -q '"stage":"jobs.connect"' "$OUT"; then fail "reached jobs.connect - wrong stage"; fi
+          grep -q 'worker startup failed' "$OUT" || fail "startup failure event missing"
+          if grep -q 'worker started' "$OUT"; then fail "worker claimed a healthy start"; fi
+          if grep -qF "$CRED" "$OUT"; then fail "credential leaked into worker output"; fi
+          echo "database.migrate: stage present, credential absent, exit=$RC"
       - name: stop throwaway cluster
         if: always()
         run: |
