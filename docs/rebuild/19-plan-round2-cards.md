@@ -144,7 +144,7 @@
 
 > **提交 SHA 说明**：本文件最初记录的提交号（`9b2f445`、`76f7f1b`、`c24e551` 等）在后续多次历史重写后已全部失效。当前真实历史以 `git log` 与 `docs/rebuild/18-audit-round2.md` 的逐卡记录为准；7 张卡的实现集中收录于提交 `43857cf`（原 `db97985`），该提交的 author=OPaimon、co-author=takomitkm。
 
-**最终 CI 状态**：最新 run `46934104646` → **success**，**8 个 job 全部通过**：`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop`（含 kill-recovery）、`two-db backup -> isolated restore proof`、`password-auth failure log redaction`。这覆盖 01–05 的代码门禁与端到端闭环，以及 08–11 的补测验收。
+**最终 CI 状态**：最新 run `46986023509` → **success**，**8 个 job 全部通过**，其中 `real subscription loop` 含 kill-recovery + push-ack-recovery 两个真机场景，`password-auth failure log redaction` 含 `database.connect` + 三个其他 stage 的 probe。集成门禁（校机）：fmt 0 diff、clippy 0 error、全仓测试全绿。
 
 **已闭合（卡 08）**：卡 01 的备份恢复专属验收已由新增的 `backup-restore` CI job 证明——run `46868231605` success，7 个 job 全绿，含 `two-db backup -> isolated restore proof`。该 job 在隔离项目恢复后用原始 `PAYLOAD_KEY` 与预置 token 下载到含预置节点的订阅，并回读按 source UUID 标记的 apalis 队列任务（非行数比较）；三个坏归档负例均非 0 退出且源容器/卷未变。详见 `18-audit-round2.md` §卡 08。
 
@@ -160,11 +160,9 @@
 
 ---
 
-## 仍未被证明覆盖的残留（真实、未掩饰）
+## 残留更新（第二轮补测后）
 
-1. **卡 09**：「推送成功但未确认即退出」窗口未在真机 compose 下单独复现；仅由 `apps/worker/tests/fetch_dispatch.rs` 在一次性双库中的故障注入测试覆盖。
-2. **卡 10**：只真机验证了 `database.connect` 一个 failure stage；`jobs.connect`/`jobs.migrate`/`database.migrate` 共用同一 `startup_failure` 函数（由 card 02 单测覆盖），未各自造场景。
-3. **卡 07**：订阅热路径测量只覆盖 n=300 的合成数据；大规模（>1e3）与并发场景未覆盖，未观察到可复现收益，故未改生产代码。
-4. **卡 06**：管理 UI 本身未纳入交付（任务卡允许的默认分支：只修交付说明），`web/vben-admin` 仍缺可构建工程入口。
-
-以上均为「未做/未证」，不是失败——不因为相关代码已合并就记为通过。
+1. ~~卡 09：「推送成功但未确认即退出」窗口~~ **已闭合**：CI 的 `subscription-loop` job 新增 `push-ack-recovery` step，把注入的 `push_state='pushing'`、`attempts=1`、`visible_at` 已过期的 dispatch 行恢复（实测恰好 1 条 finished run，`attempts` 变 2，run_id 不变）。run `46986023509` success，该 step 与 `kill-recovery` 一起全绿。
+2. ~~卡 10：另外三个 failure stage~~ **已闭合**：CI 的 `password-auth-failure-log` job 三个 probe（`jobs.connect` / `jobs.migrate` / `database.migrate`）全部 success，各用唯一凭据证明 DSN 不进 stdout/stderr。
+3. ~~卡 07：大规模 / 并发~~ **已测、无收益、不改代码**：N=300/1000/3000/5000 实测，strict 与 permissive 延迟差在噪声内（1.4 / -8.3 / 1 / -1.2 ms），并发（4 路）无并行加速。按卡内规则只交付测量结论，生产代码未动。
+4. 卡 06：管理 UI 本身未纳入交付（任务卡允许的默认分支：只修交付说明）。`web/vben-admin` 现只有源码片段（缺 package.json/vite 入口/index.html/锁文件），`deploy/web-dist/index.html` 是占位页——**当前没有可用的管理 UI**。需要产品决策：是否纳入交付？若要，需另开实现任务补 Vben 工程并接通登录。
