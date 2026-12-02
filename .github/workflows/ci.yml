@@ -261,3 +261,234 @@ jobs:
           fi
           docker compose -f deploy/compose.yaml -f scripts/ci/ci-loop.override.yaml \
             --env-file deploy/.env down -v
+
+  backup-restore:
+    # TASK CARD 08: prove the CARD 01 restore acceptance at compose level.
+    # Two independent databases are dumped; the good backup is restored into a
+    # DISTINCT project and a node-bearing subscription is downloaded with the
+    # token and PAYLOAD_KEY created BEFORE the backup. Bad archives are rejected
+    # without touching the source project or any volume. All projects below are
+    # disposable CI projects; no deployed instance is ever referenced.
+    name: two-db backup -> isolated restore proof
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SOURCE_PROJECT: phlogo_brsrc_ci
+      RESTORE_PROJECT: phlogo_brrest_ci
+      BAD_TRUNC_PROJECT: phlogo_brtrunc_ci
+      BAD_MISSING_PROJECT: phlogo_brmissing_ci
+      BAD_WRONG_PROJECT: phlogo_brwrong_ci
+      ADMIN_PASSWORD: ciadminpass
+      POSTGRES_PASSWORD: cipgsecret
+      SERVICE_SECRET: ciservicesecret
+      JWT_SECRET: cijwtsecret
+      PAYLOAD_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+      CHECKER_WS_URL: ws://miaospeed:65432/
+      BASE_URL: http://127.0.0.1:21380
+      WORK_DIR: /tmp/phlogo-br-ci
+      GOOD_BACKUP: /tmp/phlogo-br-ci/good
+      BAD_TRUNC: /tmp/phlogo-br-ci/truncated
+      BAD_MISSING: /tmp/phlogo-br-ci/missing
+      BAD_WRONG: /tmp/phlogo-br-ci/wrong
+      STATE_FILE: /tmp/phlogo-br-ci/state.json
+      SECRETS_FILE: /tmp/phlogo-br-ci/secrets.txt
+      STAGE_FILE: /tmp/phlogo-br-ci/stage
+      BEFORE_SNAPSHOT: /tmp/phlogo-br-ci/before.json
+      AFTER_SNAPSHOT: /tmp/phlogo-br-ci/after.json
+      SOURCE_LOG: /tmp/phlogo-br-ci/source.log
+      RESTORE_LOG: /tmp/phlogo-br-ci/restore.log
+    steps:
+      - uses: actions/checkout@v4
+      - name: prepare .env (CI placeholder secrets)
+        # Same placeholder values as the docker/smoke/subscription-loop jobs.
+        # Exports above make every ${VAR:?} interpolate before any compose call.
+        run: |
+          cp deploy/.env.example deploy/.env
+          sed -i 's|^PAYLOAD_KEY=.*|PAYLOAD_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff|' deploy/.env
+          sed -i 's|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=cipgsecret|' deploy/.env
+          sed -i 's|^SERVICE_SECRET=.*|SERVICE_SECRET=ciservicesecret|' deploy/.env
+          sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=ciadminpass|' deploy/.env
+          sed -i 's|^JWT_SECRET=.*|JWT_SECRET=cijwtsecret|' deploy/.env
+          sed -i 's|^CHECKER_WS_URL=.*|CHECKER_WS_URL=ws://miaospeed:65432/|' deploy/.env
+          mkdir -p "$WORK_DIR"
+          : > "$SECRETS_FILE"
+      - name: preflight disposable project names
+        # A target equal to the source would defeat volume isolation; fail, never skip.
+        run: |
+          for p in "$SOURCE_PROJECT" "$RESTORE_PROJECT" \
+                   "$BAD_TRUNC_PROJECT" "$BAD_MISSING_PROJECT" "$BAD_WRONG_PROJECT"; do
+            case "$p" in phlogo_br*) ;; *) echo "::error::unsafe project name: $p"; exit 1 ;; esac
+          done
+          if [ "$SOURCE_PROJECT" = "$RESTORE_PROJECT" ]; then
+            echo "::error::restore project must differ from source project"
+            exit 1
+          fi
+          echo "preflight: distinct disposable projects only"
+      - name: bring up disposable source stack (postgres + curse + caddy + worker)
+        # caddy is the only ingress to curse (PROXY v1 header; no host port on curse).
+        # The private miaospeed image is not needed: no check job is enqueued here.
+        run: |
+          docker compose -f deploy/compose.yaml -p "$SOURCE_PROJECT" --env-file deploy/.env \
+            up -d --build --wait postgres curse caddy
+          docker compose -f deploy/compose.yaml -p "$SOURCE_PROJECT" --env-file deploy/.env \
+            up -d --build worker
+      - name: seed queue artifact, node and subscription token
+        # Bounded polling only; the source id doubles as the recognisable queue marker.
+        run: |
+          python3 scripts/ci/backup_restore_verify.py seed \
+            --base-url "$BASE_URL" --admin-password "$ADMIN_PASSWORD" \
+            --source-project "$SOURCE_PROJECT" \
+            --state-file "$STATE_FILE" --secrets-file "$SECRETS_FILE" \
+            --stage-file "$STAGE_FILE" --poll-seconds 180
+      - name: backup both databases (writes paused by default)
+        run: |
+          PHLOGO_COMPOSE_PROJECT="$SOURCE_PROJECT" PHLOGO_COMPOSE_ENV_FILE=deploy/.env \
+            bash scripts/backup.sh "$GOOD_BACKUP" | tee "$WORK_DIR/backup.log"
+      - name: assert two PGDMP archives and a recorded pause state
+        run: |
+          test -s "$GOOD_BACKUP/manifest.txt"
+          test -s "$GOOD_BACKUP/phlogo.dump"
+          test -s "$GOOD_BACKUP/phlogo_jobs.dump"
+          for f in "$GOOD_BACKUP/phlogo.dump" "$GOOD_BACKUP/phlogo_jobs.dump"; do
+            if [ "$(head -c 5 "$f")" != "PGDMP" ]; then
+              echo "::error::$f is not a pg_dump custom-format archive"
+              exit 1
+            fi
+          done
+          if ! grep -q '^writes_paused=' "$GOOD_BACKUP/manifest.txt"; then
+            echo "::error::manifest has no writes_paused record"
+            exit 1
+          fi
+          grep '^writes_paused=' "$GOOD_BACKUP/manifest.txt"
+      - name: snapshot source containers and all volumes
+        run: |
+          python3 scripts/ci/backup_restore_verify.py snapshot \
+            --project "$SOURCE_PROJECT" --output "$BEFORE_SNAPSHOT"
+          cat "$BEFORE_SNAPSHOT"
+      - name: negative - truncated archive
+        # Host-side validation must reject BEFORE any compose call: no target
+        # containers and no target volume may appear.
+        run: |
+          cp -a "$GOOD_BACKUP" "$BAD_TRUNC"
+          truncate -s 64 "$BAD_TRUNC/phlogo.dump"
+          set +e
+          PHLOGO_COMPOSE_PROJECT="$SOURCE_PROJECT" PHLOGO_COMPOSE_ENV_FILE=deploy/.env \
+            PHLOGO_RESTORE_PROJECT="$BAD_TRUNC_PROJECT" \
+            bash scripts/restore.sh "$BAD_TRUNC" > "$WORK_DIR/neg-trunc.log" 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::truncated archive restored successfully"
+            cat "$WORK_DIR/neg-trunc.log"
+            exit 1
+          fi
+          if [ -n "$(docker compose -f deploy/compose.yaml -p "$BAD_TRUNC_PROJECT" ps -q)" ]; then
+            echo "::error::failed restore created target containers"
+            exit 1
+          fi
+          if docker volume ls --format '{{.Name}}' | grep -q "$BAD_TRUNC_PROJECT"; then
+            echo "::error::failed restore created a target volume"
+            exit 1
+          fi
+          echo "negative truncated: rc=$rc, no target containers or volumes"
+          cat "$WORK_DIR/neg-trunc.log"
+      - name: negative - missing archive
+        run: |
+          cp -a "$GOOD_BACKUP" "$BAD_MISSING"
+          rm -f "$BAD_MISSING/phlogo_jobs.dump"
+          set +e
+          PHLOGO_COMPOSE_PROJECT="$SOURCE_PROJECT" PHLOGO_COMPOSE_ENV_FILE=deploy/.env \
+            PHLOGO_RESTORE_PROJECT="$BAD_MISSING_PROJECT" \
+            bash scripts/restore.sh "$BAD_MISSING" > "$WORK_DIR/neg-missing.log" 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::backup with a missing archive restored successfully"
+            cat "$WORK_DIR/neg-missing.log"
+            exit 1
+          fi
+          if [ -n "$(docker compose -f deploy/compose.yaml -p "$BAD_MISSING_PROJECT" ps -q)" ]; then
+            echo "::error::failed restore created target containers"
+            exit 1
+          fi
+          if docker volume ls --format '{{.Name}}' | grep -q "$BAD_MISSING_PROJECT"; then
+            echo "::error::failed restore created a target volume"
+            exit 1
+          fi
+          echo "negative missing: rc=$rc, no target containers or volumes"
+          cat "$WORK_DIR/neg-missing.log"
+      - name: negative - wrong archive
+        # Swap the jobs dump for the business dump: magic is still PGDMP but
+        # manifest size/sha256 no longer match.
+        run: |
+          cp -a "$GOOD_BACKUP" "$BAD_WRONG"
+          cp "$GOOD_BACKUP/phlogo.dump" "$BAD_WRONG/phlogo_jobs.dump"
+          set +e
+          PHLOGO_COMPOSE_PROJECT="$SOURCE_PROJECT" PHLOGO_COMPOSE_ENV_FILE=deploy/.env \
+            PHLOGO_RESTORE_PROJECT="$BAD_WRONG_PROJECT" \
+            bash scripts/restore.sh "$BAD_WRONG" > "$WORK_DIR/neg-wrong.log" 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            echo "::error::swapped archive restored successfully"
+            cat "$WORK_DIR/neg-wrong.log"
+            exit 1
+          fi
+          if [ -n "$(docker compose -f deploy/compose.yaml -p "$BAD_WRONG_PROJECT" ps -q)" ]; then
+            echo "::error::failed restore created target containers"
+            exit 1
+          fi
+          if docker volume ls --format '{{.Name}}' | grep -q "$BAD_WRONG_PROJECT"; then
+            echo "::error::failed restore created a target volume"
+            exit 1
+          fi
+          echo "negative wrong: rc=$rc, no target containers or volumes"
+          cat "$WORK_DIR/neg-wrong.log"
+      - name: prove source containers and volumes unchanged
+        run: |
+          python3 scripts/ci/backup_restore_verify.py snapshot \
+            --project "$SOURCE_PROJECT" --output "$AFTER_SNAPSHOT"
+          python3 scripts/ci/backup_restore_verify.py compare \
+            --before "$BEFORE_SNAPSHOT" --after "$AFTER_SNAPSHOT"
+      - name: positive restore into isolated project (postgres + curse, original key)
+        # deploy/.env carries the ORIGINAL PAYLOAD_KEY; PHLOGO_COMPOSE_ENV_FILE
+        # makes restore.sh pass it explicitly. No caddy here: 21380 belongs to source.
+        run: |
+          PHLOGO_COMPOSE_PROJECT="$SOURCE_PROJECT" PHLOGO_COMPOSE_ENV_FILE=deploy/.env \
+            PHLOGO_RESTORE_PROJECT="$RESTORE_PROJECT" \
+            PHLOGO_RESTORE_SERVICES="postgres curse" \
+            bash scripts/restore.sh "$GOOD_BACKUP" | tee "$RESTORE_LOG"
+      - name: proof (a) - read the pre-seeded queue job from the isolated jobs DB
+        # Content-specific query by the seeded source UUID; NOT a row count.
+        run: |
+          python3 scripts/ci/backup_restore_verify.py assert-queue \
+            --project "$RESTORE_PROJECT" --state-file "$STATE_FILE"
+      - name: proof (b) - download a node-bearing subscription with the pre-seeded token
+        # In-network curl sends a PROXY v1 header so curse accepts the plain
+        # compose-internal call without publishing a host port or starting caddy.
+        run: |
+          python3 scripts/ci/backup_restore_verify.py assert-sub \
+            --project "$RESTORE_PROJECT" --state-file "$STATE_FILE" \
+            --secrets-file "$SECRETS_FILE"
+      - name: dump stage and redacted logs on failure
+        if: failure()
+        run: |
+          echo "STAGE: $(cat "$STAGE_FILE" 2>/dev/null || echo unknown)"
+          {
+            echo "--- source compose logs ---"
+            docker compose -f deploy/compose.yaml -p "$SOURCE_PROJECT" --env-file deploy/.env logs --no-color || true
+            echo "--- isolated restore compose logs ---"
+            docker compose -f deploy/compose.yaml -p "$RESTORE_PROJECT" --env-file deploy/.env logs --no-color || true
+            echo "--- backup log ---"
+            cat "$WORK_DIR/backup.log" 2>/dev/null || true
+            echo "--- restore log ---"
+            cat "$RESTORE_LOG" 2>/dev/null || true
+          } | python3 scripts/ci/backup_restore_verify.py redact --secrets-file "$SECRETS_FILE"
+      - name: tear down BOTH disposable projects and temp dirs
+        if: always()
+        run: |
+          for p in "$SOURCE_PROJECT" "$RESTORE_PROJECT" \
+                   "$BAD_TRUNC_PROJECT" "$BAD_MISSING_PROJECT" "$BAD_WRONG_PROJECT"; do
+            docker compose -f deploy/compose.yaml -p "$p" --env-file deploy/.env down -v || true
+          done
+          rm -rf "$WORK_DIR"
