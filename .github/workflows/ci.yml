@@ -240,6 +240,20 @@ jobs:
             --secrets-file "$SECRETS_FILE" \
             --checker-log "$CHECKER_LOG" \
             --poll-seconds 120
+      - name: prove fetch dispatch survives a worker kill (real compose)
+        # Optional TASK CARD 09 scenario, now enabled. It waits for a durable
+        # source_fetch_dispatches row, kills the worker (restart frozen) before the
+        # run finishes, restarts it, and asserts the source is still fetched exactly
+        # once (no missed dispatch, no duplicated effective reconciliation). It reuses
+        # the disposable stack this job already brought up.
+        run: |
+          python3 scripts/ci/subscription_loop.py kill-recovery \
+            --base-url "$BASE_URL" \
+            --admin-password "$ADMIN_PASSWORD" \
+            --stage-file "$STAGE_FILE" \
+            --secrets-file "$SECRETS_FILE" \
+            --checker-log "$CHECKER_LOG" \
+            --poll-seconds 120
       - name: dump stage + redacted logs on failure
         if: failure()
         run: |
@@ -496,3 +510,62 @@ jobs:
             docker compose -f deploy/compose.yaml -p "$p" --env-file deploy/.env down -v || true
           done
           rm -rf "$WORK_DIR"
+
+  postgres-auth-failure-log:
+    # TASK CARD 10 (P0): prove the password-authentication failure class for real and
+    # that the DSN is scrubbed from the output. A `services:` postgres cannot expose a
+    # host path to its data directory (the test reads port/pg_hba from it), so build a
+    # throwaway scram-sha-256 cluster here and point PHLOGO_TEST_PG_AUTHDIR at it. A
+    # skipped test is treated as a FAILURE so this job can never go green without proof.
+    name: password-auth failure log redaction
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@v2
+      - name: install PostgreSQL server
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql
+      - name: create throwaway scram-sha-256 cluster, role and database
+        run: |
+          set -euo pipefail
+          PGBIN="$(dirname "$(ls -1 /usr/lib/postgresql/*/bin/initdb | sort -V | tail -1)")"
+          export PATH="$PGBIN:$PATH"
+          AUTHDIR="$RUNNER_TEMP/pg-auth"
+          ADMINPW="$RUNNER_TEMP/pg-admin-pw"
+          rm -rf "$AUTHDIR"
+          printf '%s' "admin-pw-$RANDOM$RANDOM$RANDOM" > "$ADMINPW"
+          initdb -D "$AUTHDIR" -U postgres \
+            --auth-local=scram-sha-256 --auth-host=scram-sha-256 \
+            --pwfile="$ADMINPW" -E UTF8 >/dev/null
+          printf '\nhost all all 127.0.0.1/32 scram-sha-256\n' >> "$AUTHDIR/pg_hba.conf"
+          printf '\nport = 55450\nlisten_addresses = 127.0.0.1\n' >> "$AUTHDIR/postgresql.conf"
+          pg_ctl -D "$AUTHDIR" -l "$AUTHDIR/server.log" -w -t 60 start
+          PGPASSWORD="$(cat "$ADMINPW")" psql -h 127.0.0.1 -p 55450 -U postgres \
+            -c "CREATE ROLE card10_authr LOGIN PASSWORD 'role-pw-abc';"
+          PGPASSWORD="$(cat "$ADMINPW")" psql -h 127.0.0.1 -p 55450 -U postgres \
+            -c "CREATE DATABASE card10_authdb OWNER card10_authr;"
+          rm -f "$ADMINPW"
+          echo "PHLOGO_TEST_PG_AUTHDIR=$AUTHDIR" >> "$GITHUB_ENV"
+          echo "PHLOGO_TEST_PG_AUTH_ROLE=card10_authr" >> "$GITHUB_ENV"
+          echo "PHLOGO_TEST_PG_AUTH_DB=card10_authdb" >> "$GITHUB_ENV"
+      - name: run auth-failure redaction test (a skip counts as failure)
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/auth-test.log"
+          cargo test -p worker --test startup_auth_failure -- --nocapture --test-threads=1 2>&1 | tee "$LOG"
+          if grep -q "skip:" "$LOG"; then
+            echo "::error::auth-failure test SKIPPED - the scram cluster was not seen; refusing to report green"
+            exit 1
+          fi
+          if ! grep -q "test result: ok" "$LOG"; then
+            echo "::error::auth-failure test did not pass"
+            exit 1
+          fi
+      - name: stop throwaway cluster
+        if: always()
+        run: |
+          PGBIN="$(dirname "$(ls -1 /usr/lib/postgresql/*/bin/pg_ctl 2>/dev/null | sort -V | tail -1)")"
+          [ -n "$PGBIN" ] && "$PGBIN/pg_ctl" -D "$RUNNER_TEMP/pg-auth" -m fast -w stop || true
