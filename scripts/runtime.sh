@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
 # Container-runtime detection shared by backup/restore/ops scripts (p7-01, podman-first).
-# Resolution order: podman compose -> podman-compose -> docker compose.
+# Resolution order: PHLOGO_CONTAINER_RUNTIME override (podman|docker) -> podman compose ->
+# podman-compose -> docker compose. The override exists because CI runners may have a
+# `podman` CLI installed without a running podman daemon; `podman compose version` can
+# still succeed there while every real command fails on a missing podman.sock.
 # Usage: source this file, then call `runtime_cmd` (prints the command words) and
 # `runtime_compose <args...>` to run a compose subcommand.
 
 runtime_cmd() {
+  case "${PHLOGO_CONTAINER_RUNTIME:-}" in
+    podman)
+      COMPOSE=(podman compose)
+      printf '%s\n' "${COMPOSE[@]}"
+      return 0
+      ;;
+    docker)
+      COMPOSE=(docker compose)
+      printf '%s\n' "${COMPOSE[@]}"
+      return 0
+      ;;
+    '') ;;
+    *) echo "error: PHLOGO_CONTAINER_RUNTIME must be 'podman' or 'docker', got '${PHLOGO_CONTAINER_RUNTIME}'" >&2; return 1 ;;
+  esac
   if command -v podman >/dev/null 2>&1; then
     if podman compose version >/dev/null 2>&1; then
       COMPOSE=(podman compose)

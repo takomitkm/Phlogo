@@ -273,6 +273,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
+      # The runner has a `podman` CLI but no podman daemon, so scripts/runtime.sh's
+      # podman-first probe picks podman and every real command dies on a missing
+      # podman.sock. Force the docker runtime for this job.
+      PHLOGO_CONTAINER_RUNTIME: docker
       SOURCE_PROJECT: phlogo_brsrc_ci
       RESTORE_PROJECT: phlogo_brrest_ci
       BAD_TRUNC_PROJECT: phlogo_brtrunc_ci
