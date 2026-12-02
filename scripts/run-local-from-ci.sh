@@ -34,6 +34,9 @@ log() { echo "[local-from-ci] $*"; }
 
 command -v gh >/dev/null 2>&1 || die "gh CLI is required (downloads CI artifacts)"
 command -v podman >/dev/null 2>&1 || die "podman is required"
+# Fail fast before downloading if the VM/socket is down (avoids burning the
+# artifact download quota on a run that cannot load anything).
+podman info >/dev/null 2>&1 || die "podman is not reachable - try: podman machine start"
 gh auth status >/dev/null 2>&1 || die "gh is not authenticated"
 
 compose() {
@@ -43,9 +46,20 @@ compose() {
 
 download_and_load() {
   mkdir -p "$WORK_DIR"
-  log "downloading artifact '$ARTIFACT' from CI run $RUN_ID"
-  # --skip-existing lets a re-run reuse the tars; gh verifies the artifact each time.
-  gh run download "$RUN_ID" -n "$ARTIFACT" -D "$WORK_DIR" --skip-existing
+  for svc in curse worker; do
+    tar="$WORK_DIR/${svc}.tar"
+    if [ -s "$tar" ]; then
+      log "$svc tar already present ($(du -h "$tar" | cut -f1)); skipping download"
+      continue
+    fi
+    missing=1
+  done
+  if [ "${missing:-0}" = "1" ]; then
+    log "downloading artifact '$ARTIFACT' from CI run $RUN_ID"
+    # gh re-downloads the whole artifact on every call; keep the tars so a failed
+    # load (e.g. podman VM down) does not burn the download quota on a retry.
+    gh run download "$RUN_ID" -n "$ARTIFACT" -D "$WORK_DIR"
+  fi
 
   for svc in curse worker; do
     tar="$WORK_DIR/${svc}.tar"
