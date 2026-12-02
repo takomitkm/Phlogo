@@ -285,3 +285,25 @@
 - 校机（rust 1.99.1）：`cargo fmt --all --check` **0 diff**；`cargo clippy --workspace --all-targets -- -D warnings` **0 error**；`cargo test --workspace`（**全新一次性双库**）**241 passed / 0 failed / 56 组**（上轮 236/55，+5：卡 11 两例、卡 10 三例）。
 - CI：`68b7f25` 首跑（run `46863778684`）新 job 失败 → 修复 `9f7f0b2` → run **`46868231605` success**，**7 job 全绿**。
 - 提交均带 `Co-authored-by: OPaimon <62583707+OPaimon@users.noreply.github.com>`。
+
+### 缺口闭合（第三轮）：卡 09 / 卡 10 接入真实 CI
+上一轮两卡代码就绪但**从未在 CI 执行**（卡 09 默认 OFF、卡 10 走 skip 分支）。本轮把两者真正接进 CI，并在过程中修掉两个只有真实运行才会暴露的问题。
+
+#### 卡 09 · 真机 compose kill/recovery（已由真实 CI 证明）
+- **首次启用即失败（run `46904280389`）**：`FAILURE: ScenarioError: fetch finished before the worker could be killed; cannot prove dispatch recovery`。原实现是**竞态**——触发抓取后试图在 dispatch→fetch 窗口内 kill worker，而 inline 源抓取仅约 0.1 s，跑完才轮到 kill。
+- **改为确定性故障注入**（`0f74e65`）：先 `docker update --restart=no` + `docker stop` **停掉 worker** → 在停机期间建内联源 → 把源标记为 not-due（`last_fetched_at=now()`），使周期 `claim_due_sources` 重启后**不会**再建第二条 dispatch → **注入一条已提交但从未推送的 dispatch 行**（`push_state='pending'`，带已知 `run_id`，正是卡 04 覆盖的崩溃窗口）→ 重启 worker → 断言其 `dispatch_pending` 恢复该行，且该 `run_id` 最终**恰好 1 条 finished run**（至多生效一次）。全程有界轮询，无固定 sleep。
+- **Evidence**：run `46908124447` 的 `real subscription loop` job（含 kill-recovery step）**success**；run `46910101753` 同样 success。
+- **遗留**：该场景证明的是**已提交未推送**这一崩溃窗口的恢复；「推送成功但未确认即退出」窗口由 `apps/worker/tests/fetch_dispatch.rs` 的故障注入测试覆盖（一次性双库），未在真机 compose 单独复现。
+
+#### 卡 10 · 密码认证失败日志脱敏（已由真实 CI 证明）
+- **接入方式**（`2ac1c5e`）：新增 CI job `postgres-auth-failure-log`。`services:` 方式无法把宿主机数据目录暴露给测试（测试要从目录里读 `port` 与 `pg_hba.conf`），故在 job 内 `initdb` 一个**一次性 scram-sha-256 集群**、建 `card10_authr` 角色与 `card10_authdb` 库，导出 `PHLOGO_TEST_PG_AUTHDIR/ROLE/DB` 后跑测试；**日志中出现 `skip:` 即判定失败**，保证「跳过」永远不会被报成绿。
+- **两次真实失败与修复**：
+  1. `listen_addresses = 127.0.0.1` 未加引号 → postgres 配置解析失败 → `pg_ctl: could not start server`（`4f09503` 修复：加引号并在失败时打印 `server.log`）。
+  2. Debian 包的默认 `unix_socket_directories` 指向 `/var/run/postgresql`，runner 用户无权写 → `FATAL: could not create lock file "/var/run/postgresql/.s.PGSQL.55450.lock": Permission denied`（`4f09503` 修复：改指 `/tmp`）。
+- **Evidence（真实 CI，run `46910101753` → success，8 job 全绿）**：真实 worker 启动输出
+  `{"level":"ERROR","fields":{"message":"worker startup failed","stage":"database.connect","error":"error returned from database: password authentication failed for user \"card10_authr\""}}`，stderr 同文本，退出码 1；`test result: ok. 3 passed; 0 failed`，**无 `skip:`**。即：唯一凭据未出现在输出、失败类别可辨认、跳过被硬失败挡住。
+
+#### 本轮 CI 与门禁
+- CI run `46910101753` → **success**，**8 个 job 全绿**：`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop (api + worker + postgres + apalis)`（含 kill-recovery）、`two-db backup -> isolated restore proof`、`password-auth failure log redaction`。
+- 流程中真实抓到的三个问题（podman-first 探测、race、socket 权限）均由 CI 暴露并修复，非静态检查所得。
+- 提交：`2ac1c5e`（接线）、`0f74e65`（确定性重写 + 引号修复）、`4f09503`（socket 目录），均带 `Co-authored-by: OPaimon <62583707+OPaimon@users.noreply.github.com>`。

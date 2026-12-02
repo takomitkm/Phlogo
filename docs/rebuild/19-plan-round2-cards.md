@@ -146,6 +146,11 @@
 
 **已闭合（卡 08）**：卡 01 的备份恢复专属验收已由新增的 `backup-restore` CI job 证明——run `46868231605` success，7 个 job 全绿，含 `two-db backup -> isolated restore proof`。该 job 在隔离项目恢复后用原始 `PAYLOAD_KEY` 与预置 token 下载到含预置节点的订阅，并回读按 source UUID 标记的 apalis 队列任务（非行数比较）；三个坏归档负例均非 0 退出且源容器/卷未变。详见 `18-audit-round2.md` §卡 08。
 
-**其余已补测的缺口（卡 09/10/11）**：卡 10（密码认证失败类真实触发 + 脱敏，3 passed）与卡 11（DB 故障 → 500 非伪装，6 passed）已由真机证据闭合，但**卡 10 尚未接入 CI**（CI 走 skip）。卡 09（真机 compose kill 恢复）代码已就绪但**默认 OFF 且未在 CI 启用**，仍属未验证。
+**其余已补测的缺口（卡 09/10/11）全部已闭合并由真实 CI 证明**（run `46910101753` → success，8 job 全绿）：
+- **卡 09**：真机 compose kill/recovery 已启用并通过。原实现是竞态（inline 源 0.1 s 抓完，来不及 kill），已改为**确定性故障注入**——停 worker → 建源并标记 not-due → 注入一条已提交未推送的 dispatch 行（已知 run_id）→ 重启 → 断言恰好 1 条 finished run。
+- **卡 10**：新增 CI job `postgres-auth-failure-log`，在 job 内建一次性 scram-sha-256 集群；日志出现 `skip:` 即失败。CI 真实输出 `stage=database.connect` + `password authentication failed`，3 passed，无 skip。
+- **卡 11**：DB 故障 → 500 非伪装，真机 6 passed。
+
+过程中被 CI 真实抓出的三个问题（podman-first 探测、kill 竞态、socket 目录权限）均已修复，详见 `18-audit-round2.md`。
 
 集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**236 passed / 0 failed / 55 组**（含 `P0-03` 新增的非空回归测试）。
