@@ -273,6 +273,21 @@ jobs:
             --secrets-file "$SECRETS_FILE" \
             --checker-log "$CHECKER_LOG" \
             --poll-seconds 120
+      - name: prove the second dispatch window survives (push ok, ack lost)
+        # TASK CARD 09 residual: the kill-recovery step above proves the
+        # committed-but-unpushed window. This step proves the SECOND window:
+        # a job PUSHED successfully but the process exits before mark_enqueued
+        # (push_state='pushing' with an expired visible_at deadline). The next
+        # dispatch pass must re-push the SAME run_id and apply the fetch exactly
+        # once. Deterministic fault injection, reuses the same disposable stack.
+        run: |
+          python3 scripts/ci/subscription_loop.py push-ack-recovery \
+            --base-url "$BASE_URL" \
+            --admin-password "$ADMIN_PASSWORD" \
+            --stage-file "$STAGE_FILE" \
+            --secrets-file "$SECRETS_FILE" \
+            --checker-log "$CHECKER_LOG" \
+            --poll-seconds 180
       - name: dump stage + redacted logs on failure
         if: failure()
         run: |

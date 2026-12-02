@@ -14,6 +14,11 @@ Subcommands:
                  durable fetch dispatch row, kills the worker, restarts it, and
                  proves the source was STILL fetched exactly once. OFF by default;
                  also enabled from `run` via PHLOGO_CI_FETCH_KILL_RECOVERY=1.
+  push-ack-recovery  TASK CARD 09 residual: the SECOND crash window of durable
+                 dispatch -- job PUSHED successfully but the process exits before
+                 the enqueued ACK. An expired 'pushing' row must be re-pushed with
+                 the SAME run_id and applied at most once. OFF by default; also
+                 enabled from `run` via PHLOGO_CI_PUSH_ACK_RECOVERY=1.
   redact        stdin -> stdout filter that scrubs DSNs, JWTs, bearer tokens,
                 passwords and every secret the run subcommand issued.
 
@@ -303,6 +308,7 @@ def json_body(text: str, label: str) -> Any:
 # never touches docker and is unchanged.
 
 KILL_RECOVERY_ENV = "PHLOGO_CI_FETCH_KILL_RECOVERY"
+PUSH_ACK_RECOVERY_ENV = "PHLOGO_CI_PUSH_ACK_RECOVERY"
 DEFAULT_COMPOSE_FILE = "deploy/compose.yaml"
 DEFAULT_COMPOSE_OVERRIDE = "scripts/ci/ci-loop.override.yaml"
 DEFAULT_COMPOSE_ENV_FILE = "deploy/.env"
@@ -394,6 +400,51 @@ def assert_no_duplicate_reconciliation(
             raise ScenarioError(f"expected exactly 1 node for {server}, got {len(ids)}: {ids}")
     if node_ids[alive][0] == node_ids[dead][0]:
         raise ScenarioError("alive and dead servers reconciled to the same node id")
+
+
+def pushing_dispatch_insert_sql(run_id: str, source_id: str, claimed_by: str) -> str:
+    """Pure: build the 'push succeeded, ACK lost' fault row for migration 0018.
+
+    The row is left exactly as `claim_push_batch()` + `storage.push()` would leave
+    it at the crash: push_state='pushing', attempts=1, a claimed_by owner, and
+    enqueued_at still NULL because `mark_enqueued()` never ran. visible_at is made
+    EXPIRED so the next scheduling pass reclaims it immediately (the real fence is
+    DISPATCH_VISIBILITY_SECS, which we must not wait out in CI).
+    """
+    return (
+        "INSERT INTO source_fetch_dispatches "
+        "(run_id,source_id,dispatch_kind,push_state,attempts,claimed_by,visible_at,enqueued_at) "
+        f"VALUES ({sql_literal(run_id)},{sql_literal(source_id)},'periodic','pushing',1,"
+        f"{sql_literal(claimed_by)},now() - interval '5 seconds',NULL) RETURNING run_id"
+    )
+
+
+def assert_push_ack_recovery(
+    dispatch_count: int,
+    finished_run_count: int,
+    run_id: str,
+    dispatch_run_id: str,
+    push_state: str,
+    attempts: int,
+) -> None:
+    """Pure: prove the expired 'pushing' row was re-pushed with the SAME run_id.
+
+    attempt 1 was the crashed pusher; attempt 2 is the recovery push whose ACK
+    succeeded. One dispatch row and one finished run keyed by run_id prove the
+    business effect stayed at-most-once despite the at-least-once re-push.
+    """
+    if dispatch_count != 1:
+        raise ScenarioError(f"expected exactly 1 dispatch row, got {dispatch_count}")
+    if dispatch_run_id != run_id:
+        raise ScenarioError(f"dispatch run_id changed: {dispatch_run_id!r} != {run_id!r}")
+    if push_state != "enqueued":
+        raise ScenarioError(f"dispatch push_state={push_state!r}, want 'enqueued' (ACK)")
+    if attempts != 2:
+        raise ScenarioError(f"dispatch attempts={attempts}, want 2 (one recovery re-push)")
+    if finished_run_count != 1:
+        raise ScenarioError(
+            f"expected exactly 1 finished run for the injected run_id, got {finished_run_count}"
+        )
 
 
 def compose_prefix(args: argparse.Namespace) -> list[str]:
@@ -886,6 +937,235 @@ class Scenario:
             flush=True,
         )
 
+    # --- optional real-compose push/ACK recovery (TASK CARD 09 residual) -------
+
+    def run_push_ack_recovery(self) -> None:
+        """Prove an expired 'pushing' row (push ok, ACK lost) recovers exactly once."""
+        base = self.args.base_url
+        suffix = uuid.uuid4().hex[:12]
+        alive = self.args.alive_server
+        dead = self.args.dead_server
+
+        self.stage_set("pa-login")
+        status, body = http_request(
+            "POST",
+            base + "/api/v1/auth/login",
+            body={"username": "ci-loop", "password": self.args.admin_password},
+        )
+        self.expect(status, 200, "pa login", body)
+        self.token = str(json_body(body, "pa login").get("token") or "")
+        if not self.token:
+            raise ScenarioError("pa login returned no token")
+        add_secret(self.args.secrets_file, self.args.admin_password)
+        add_secret(self.args.secrets_file, self.token)
+        self.secrets.add(self.token)
+
+        self.stage_set("pa-resolve-worker")
+        cid = self.worker_cid()
+
+        # Same freeze-then-stop shape as kill-recovery: no worker may consume the
+        # fault row while we set up the exact post-crash persisted state.
+        self.stage_set("pa-stop-worker")
+        docker_call(["docker", "update", "--restart=no", cid], "pa freeze worker restart")
+        docker_call(["docker", "stop", "-t", "10", cid], "pa stop worker")
+
+        def worker_down() -> tuple[Any, str]:
+            state = self.worker_state(cid)
+            return (state if state == "false" else None), f"running={state}"
+
+        self.poll(
+            "pa-wait-worker-down",
+            WORKER_STATE_TIMEOUT,
+            "worker container stopped",
+            worker_down,
+        )
+
+        # With the worker down, create a fresh two-node source. The API is unaffected.
+        self.stage_set("pa-create-inline-source")
+        content = (
+            f"trojan://pw@{alive}:443#PA-ALIVE\n"
+            f"trojan://pw@{dead}:443#PA-DEAD\n"
+            f"# ci-pa {suffix}\n"
+        )
+        status, body = self.admin(
+            "POST",
+            "/api/v1/sources",
+            {"type": "content", "identifier": "ci-loop", "info": "ci-loop", "content": content},
+        )
+        self.expect(status, 201, "pa create inline source", body)
+        source_id = str(json_body(body, "pa create source").get("id") or "")
+        if not source_id:
+            raise ScenarioError("pa create source returned no id")
+        sid = sql_literal(source_id)
+
+        # Not-due: claim_due_sources must NOT mint a second dispatch after restart.
+        self.stage_set("pa-mark-not-due")
+        self.psql_scalar(
+            f"UPDATE sources SET last_fetched_at=now() WHERE id={sid} RETURNING id",
+            "pa mark not-due",
+        )
+
+        # Fault injection: push reached the queue but the process died before the
+        # ACK. push_state='pushing', attempts=1, a claimed_by owner, enqueued_at NULL
+        # and an EXPIRED visible_at make claim_push_batch() pick its
+        # "pushing AND visible_at < now()" branch without waiting out the real fence.
+        self.stage_set("pa-inject-pushed-unacked-dispatch")
+        run_id = str(uuid.uuid4())
+        rid = sql_literal(run_id)
+        self.psql_scalar(
+            pushing_dispatch_insert_sql(run_id, source_id, str(uuid.uuid4())),
+            "pa inject pushed-unacked dispatch",
+        )
+        pre = scalar_int(
+            self.psql_scalar(
+                f"SELECT count(*) FROM source_fetch_runs WHERE id={rid}", "pa pre run count"
+            ),
+            "pa pre run count",
+        )
+        if pre != 0:
+            raise ScenarioError(f"injected run_id already had a run row ({pre})")
+
+        # Bring the worker back: its periodic pass must reclaim the expired row and
+        # re-push the SAME run_id, then apply the fetch exactly once.
+        self.stage_set("pa-restart-worker")
+        docker_call(
+            ["docker", "update", "--restart=unless-stopped", cid], "pa restore worker restart"
+        )
+        docker_call(["docker", "start", cid], "pa start worker")
+
+        def worker_up() -> tuple[Any, str]:
+            state = self.worker_state(cid)
+            return (state if state == "true" else None), f"running={state}"
+
+        self.poll(
+            "pa-wait-worker-up",
+            WORKER_STATE_TIMEOUT,
+            "worker container running again",
+            worker_up,
+        )
+
+        # The scheduler tick is 60s; allow well over that for the recovery pass.
+        recovery_secs = max(self.args.poll_seconds, 180)
+
+        # Step 1: the recovery claim re-pushes the job and writes the ACK
+        # (attempt 1 was the crashed pusher, attempt 2 is the recovery push).
+        def repushed_and_acked() -> tuple[Any, str]:
+            state = self.psql_scalar(
+                f"SELECT push_state FROM source_fetch_dispatches WHERE run_id={rid}",
+                "pa dispatch state",
+            )
+            attempts = scalar_int(
+                self.psql_scalar(
+                    f"SELECT attempts FROM source_fetch_dispatches WHERE run_id={rid}",
+                    "pa dispatch attempts",
+                ),
+                "pa dispatch attempts",
+            )
+            detail = f"state={state} attempts={attempts}"
+            if state == "enqueued" and attempts == 2:
+                return {"state": state, "attempts": attempts}, detail
+            return None, detail
+
+        recovered = self.poll(
+            "pa-wait-repush-ack",
+            recovery_secs,
+            "expired pushing dispatch re-pushed and acknowledged",
+            repushed_and_acked,
+        )
+
+        # Step 2: the re-pushed job must apply exactly once, keyed by the ORIGINAL
+        # run_id -- at-least-once re-push must NOT duplicate the business effect.
+        def recovery_applied() -> tuple[Any, str]:
+            n = scalar_int(
+                self.psql_scalar(
+                    f"SELECT count(*) FROM source_fetch_runs WHERE id={rid} AND status='finished'",
+                    "pa recovery run",
+                ),
+                "pa recovery run",
+            )
+            return ({"finished": n} if n == 1 else None), f"finished_runs_for_injected_run_id={n}"
+
+        recovered_run = self.poll(
+            "pa-wait-injected-dispatch-recovered",
+            recovery_secs,
+            "pushed-unacked dispatch recovered to exactly one finished run",
+            recovery_applied,
+        )
+
+        self.stage_set("pa-assert-repush-state")
+        dispatch_count = scalar_int(
+            self.psql_scalar(
+                f"SELECT count(*) FROM source_fetch_dispatches WHERE source_id={sid}",
+                "pa dispatch count",
+            ),
+            "pa dispatch count",
+        )
+        dispatch_run_id = self.psql_scalar(
+            f"SELECT run_id FROM source_fetch_dispatches WHERE run_id={rid}",
+            "pa dispatch run id",
+        )
+        assert_push_ack_recovery(
+            dispatch_count=dispatch_count,
+            finished_run_count=int(recovered_run["finished"]),
+            run_id=run_id,
+            dispatch_run_id=dispatch_run_id,
+            push_state=str(recovered["state"]),
+            attempts=int(recovered["attempts"]),
+        )
+
+        def fetch_done() -> tuple[Any, str]:
+            status_now, body_now = self.admin(
+                "GET", f"/api/v1/logs/fetch?source_id={source_id}&limit=20"
+            )
+            if status_now != 200:
+                return None, f"HTTP {status_now}: {body_now}"
+            rows = json_body(body_now, "pa logs/fetch")
+            return finished_fetch_row(rows, 2), f"rows={json.dumps(rows)[:400]}"
+
+        fetch_row = self.poll(
+            "pa-wait-fetch-after-restart",
+            self.args.poll_seconds,
+            "finished fetch run after push/ACK recovery",
+            fetch_done,
+        )
+        print(f"PA-FETCH: {self.safe(json.dumps(fetch_row))}", flush=True)
+
+        def nodes_ready() -> tuple[Any, str]:
+            status_now, body_now = self.admin("GET", "/api/v1/nodes")
+            if status_now != 200:
+                return None, f"HTTP {status_now}: {body_now}"
+            rows = json_body(body_now, "pa nodes")
+            found = node_ids_by_server(rows, (alive, dead))
+            if len(found[alive]) == 1 and len(found[dead]) == 1:
+                return found, json.dumps(found)
+            return None, f"rows={json.dumps(rows)[:300]}"
+
+        ids = self.poll(
+            "pa-wait-nodes-after-restart",
+            self.args.poll_seconds,
+            "both fetched nodes after push/ACK recovery",
+            nodes_ready,
+        )
+
+        # DB-side: one finished run, two node links -> at-most-once business effect.
+        self.stage_set("pa-assert-single-reconciliation")
+        runs_sql = (
+            "SELECT count(*) FROM source_fetch_runs "
+            f"WHERE source_id={sid} AND status='finished'"
+        )
+        links_sql = f"SELECT count(*) FROM node_sources WHERE source_id={sid}"
+        run_count = scalar_int(self.psql_scalar(runs_sql, "pa run count"), "pa run count")
+        link_count = scalar_int(self.psql_scalar(links_sql, "pa link count"), "pa link count")
+        assert_no_duplicate_reconciliation(fetch_row, ids, run_count, link_count, alive, dead)
+        print(f"PA-NODES: alive={ids[alive][0]} dead={ids[dead][0]}", flush=True)
+
+        self.stage_set("pa-done")
+        print(
+            "CI-LOOP: PASS (push/ack recovery: expired pushing dispatch re-pushed with "
+            "the same run_id; source fetched exactly once after restart)",
+            flush=True,
+        )
+
 
 def cmd_run(args: argparse.Namespace) -> int:
     scenario = Scenario(args)
@@ -895,6 +1175,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         # flag nor the env var, so this branch is a no-op for the default run.
         if getattr(args, "kill_recovery", False) or os.environ.get(KILL_RECOVERY_ENV) == "1":
             scenario.run_kill_recovery()
+        # Second crash window; also off unless explicitly activated.
+        if getattr(args, "push_ack_recovery", False) or os.environ.get(PUSH_ACK_RECOVERY_ENV) == "1":
+            scenario.run_push_ack_recovery()
     except Exception as exc:  # CI must report a stage and a body, never a bare traceback
         print(f"FAILURE: {type(exc).__name__}: {scenario.safe(exc)}", flush=True)
         print("REDACTED CHECKER LOG:", flush=True)
@@ -907,6 +1190,18 @@ def cmd_kill_recovery(args: argparse.Namespace) -> int:
     scenario = Scenario(args)
     try:
         scenario.run_kill_recovery()
+    except Exception as exc:
+        print(f"FAILURE: {type(exc).__name__}: {scenario.safe(exc)}", flush=True)
+        print("REDACTED CHECKER LOG:", flush=True)
+        print(redact(read_text_if_exists(args.checker_log), scenario.secrets), flush=True)
+        return 1
+    return 0
+
+
+def cmd_push_ack_recovery(args: argparse.Namespace) -> int:
+    scenario = Scenario(args)
+    try:
+        scenario.run_push_ack_recovery()
     except Exception as exc:
         print(f"FAILURE: {type(exc).__name__}: {scenario.safe(exc)}", flush=True)
         print("REDACTED CHECKER LOG:", flush=True)
@@ -970,6 +1265,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--kill-recovery", action="store_true",
         help="opt-in TASK CARD 09 scenario after the base run (off by default)",
     )
+    run.add_argument(
+        "--push-ack-recovery", action="store_true",
+        help="opt-in push/ACK crash-window scenario after the base run (off by default)",
+    )
     add_compose_args(run)
     run.set_defaults(func=cmd_run)
 
@@ -978,6 +1277,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_scenario_args(kr)
     kr.set_defaults(func=cmd_kill_recovery)
+
+    pa = subs.add_parser(
+        "push-ack-recovery",
+        help="standalone pushed-but-unacked dispatch recovery scenario (opt-in)",
+    )
+    add_scenario_args(pa)
+    pa.set_defaults(func=cmd_push_ack_recovery)
 
     red = subs.add_parser("redact", help="scrub secrets from stdin")
     red.add_argument("--secrets-file", default=None)
