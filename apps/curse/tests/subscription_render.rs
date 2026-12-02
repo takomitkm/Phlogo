@@ -654,3 +654,167 @@ fn decode_base64(body: &str) -> String {
         .expect("base64 body");
     String::from_utf8(raw).expect("utf8")
 }
+
+/// Task card 11: a DB error in the format-config lookup must surface as HTTP 500,
+/// never as "no override" with the embedded default template.
+///
+/// The failure is induced with a committed `ALTER TABLE ... RENAME`, which every
+/// connection in the server's pool sees. `HiddenFormatConfigs` restores the name
+/// in Drop even when an assertion unwinds. The test runner for this card starts
+/// a throwaway PostgreSQL cluster and points DATABASE_URL at it, so the DDL can
+/// never touch a shared deployment.
+struct HiddenFormatConfigs<'a> {
+    pool: &'a PgPool,
+    hidden: bool,
+}
+
+const HIDDEN_TABLE: &str = "format_configs_card11_hidden";
+
+impl<'a> HiddenFormatConfigs<'a> {
+    async fn hide(pool: &'a PgPool) -> Self {
+        sqlx::query("ALTER TABLE format_configs RENAME TO format_configs_card11_hidden")
+            .execute(pool)
+            .await
+            .expect("hide format_configs");
+        Self { pool, hidden: true }
+    }
+
+    async fn restore(&mut self) {
+        if self.hidden {
+            let sql = format!("ALTER TABLE {HIDDEN_TABLE} RENAME TO format_configs");
+            sqlx::query(&sql)
+                .execute(self.pool)
+                .await
+                .expect("restore format_configs");
+            self.hidden = false;
+        }
+    }
+}
+
+impl Drop for HiddenFormatConfigs<'_> {
+    fn drop(&mut self) {
+        if !self.hidden {
+            return;
+        }
+        let pool = self.pool.clone();
+        // Drop cannot await. The multi_thread runtime lets block_in_place drive
+        // the restore to completion here, including while the test unwinds.
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(async move {
+                let sql = format!("ALTER TABLE {HIDDEN_TABLE} RENAME TO format_configs");
+                sqlx::query(&sql)
+                    .execute(&pool)
+                    .await
+                    .expect("restore format_configs in Drop");
+            })
+        });
+        self.hidden = false;
+    }
+}
+
+/// Proves a database failure on the format-config path is NOT swallowed as
+/// "no override": the response is a 500 error, and restoring the table brings
+/// the very same request back to 200.
+#[tokio::test(flavor = "multi_thread")]
+async fn db_failure_in_format_config_is_500_not_no_override() {
+    const SECRET: &str = "CARD11-PW";
+    let Some(pool) = setup().await else {
+        return;
+    };
+    insert_node(&pool, "card11.example", SECRET).await;
+    let token = insert_profile_and_token_named(
+        &pool,
+        "card11-test",
+        r#"{"operator":"and","conditions":[]}"#,
+    )
+    .await;
+    let addr = spawn().await;
+    let url = format!("/sub/{token}.yaml");
+
+    // 1) Baseline: the fixture really does render with the embedded default.
+    let (status, baseline) = get(addr, &url).await;
+    assert_eq!(status, 200, "baseline: {baseline}");
+    assert!(
+        baseline.contains("FALLBACK"),
+        "baseline must use the default clash template: {baseline}"
+    );
+    assert!(
+        baseline.contains("card11.example"),
+        "baseline must contain the seeded node: {baseline}"
+    );
+
+    // 2) Hide the table: the next SELECT on format_configs fails in the DB
+    // (PostgreSQL invalidates cached plans after DDL), so render_config -> Err.
+    {
+        let mut hidden = HiddenFormatConfigs::hide(&pool).await;
+        let (status, body) = get(addr, &url).await;
+        assert_eq!(status, 500, "DB failure must be HTTP 500: {body}");
+        assert!(
+            body.contains("format config"),
+            "the 500 must come from the format-config lookup: {body}"
+        );
+        assert!(
+            !body.contains("FALLBACK")
+                && !body.contains("AUTO")
+                && !body.contains("card11.example"),
+            "DB failure must not fall back to the default template: {body}"
+        );
+
+        let (raw_status, raw) = get_raw(addr, &url).await;
+        assert_eq!(raw_status, 500, "failure must stay a 500: {raw}");
+        assert!(
+            raw.contains("cache-control: no-store"),
+            "failure must carry Cache-Control: no-store: {raw}"
+        );
+
+        // 3) Restore inline (the guard becomes a no-op) before asserting the
+        // post-restore behaviour; the guard is the panic/unwind safety net.
+        hidden.restore().await;
+    }
+
+    let (status, restored) = get(addr, &url).await;
+    assert_eq!(status, 200, "after restore: {restored}");
+    assert!(
+        restored.contains("card11.example"),
+        "seeded node must render again: {restored}"
+    );
+
+    // 4) Clean up fixtures, same style as the other tests in this file.
+    sqlx::query("DELETE FROM nodes WHERE server='card11.example'")
+        .execute(&pool)
+        .await
+        .ok();
+    sqlx::query("DELETE FROM subscription_profiles WHERE name='card11-test'")
+        .execute(&pool)
+        .await
+        .ok();
+}
+
+/// The guard must restore the table from Drop alone: that is the safety net if
+/// an assertion in the failure test panics before its inline restore.
+#[tokio::test(flavor = "multi_thread")]
+async fn hidden_format_configs_guard_restores_from_drop() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    {
+        let _hidden = HiddenFormatConfigs::hide(&pool).await;
+        let present: Option<String> =
+            sqlx::query_scalar("SELECT to_regclass('format_configs')::text")
+                .fetch_one(&pool)
+                .await
+                .expect("regclass while hidden");
+        assert!(
+            present.is_none(),
+            "format_configs must be hidden while the guard is alive"
+        );
+    }
+    let present: Option<String> = sqlx::query_scalar("SELECT to_regclass('format_configs')::text")
+        .fetch_one(&pool)
+        .await
+        .expect("regclass after drop");
+    assert!(
+        present.is_some(),
+        "HiddenFormatConfigs::drop must put format_configs back"
+    );
+}
