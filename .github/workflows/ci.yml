@@ -99,6 +99,25 @@ jobs:
           PAYLOAD_KEY: 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
           CHECKER_WS_URL: ws://miaospeed:65432/
         run: docker compose -f deploy/compose.yaml config >/dev/null
+      - name: save images as downloadable artifacts
+        # The final images are debian:bookworm-slim + one release binary + migrations
+        # (multi-stage Dockerfile - no Rust toolchain), so each tar is ~100 MB.
+        # Tag them with the names compose.yaml actually references, so a local
+        # `podman load` can run the stack WITHOUT recompiling on a small VM.
+        run: |
+          docker tag phlogo-curse:ci  localhost/phlogo-gnosis-curse:local
+          docker tag phlogo-worker:ci localhost/phlogo-gnosis-worker:local
+          docker save localhost/phlogo-gnosis-curse:local  -o curse.tar
+          docker save localhost/phlogo-gnosis-worker:local -o worker.tar
+          ls -lh curse.tar worker.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phlogo-images
+          path: |
+            curse.tar
+            worker.tar
+          retention-days: 14
+          if-no-files-found: error
 
   smoke:
     name: clean-room stack up + API smoke
