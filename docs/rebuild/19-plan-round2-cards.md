@@ -43,7 +43,7 @@
 
 **执行状态**：已实施，提交 `9b2f445`。
 **已验证**：`bash -n`；宿主端自测 37 断言（缺失/截断/错误/非 PGDMP/缺 manifest 均非零退出且**零 compose 调用**、隔离项目生效、源项目零调用、全程无 `down -v`）；校机真机 `pg_dump -Fc` + `pg_restore -l` + 恢复往返（回读 `apalis.jobs` 的 `job_id`/`job_status`）。
-**未验证（不计为通过）**：真机 compose 集成（stop/start、隔离项目起栈、卷隔离、落库）与**验收级的 HTTP `/sub` 下载证明**——本机无 docker、podman VM 仅 2 GiB，留待 CI（卡 05）。
+**已闭合（卡 08）**：真机 compose 集成与验收级 HTTP `/sub` 下载证明由新增的 `backup-restore` CI job 验证（run `46868231605` success，含隔离恢复后读队列任务 + 原密钥/token 下载含节点订阅）。
 
 ## 02 · P0：删除 DSN 日志，验证实际输出
 
@@ -55,7 +55,7 @@
 
 **执行状态**：已实施，提交 `86f5bd3`。
 **已验证**：真实 JSON 日志 4 场景（一次性 PG role，唯一凭据用后即删）——正常启动仅含 `jobs_database`；`database.connect` 失败保留 `stage`；凭据在 stdout+stderr **0 次出现**；`cargo test -p worker --bin worker` 3 passed、`-p observability` 10 passed。
-**未验证（不计为通过）**：**密码认证失败**这一类未真实触发（校机 PG 为 trust 认证，错密码仍能连上），仅由单测覆盖。
+**已闭合（卡 10）**：密码认证失败类已由 CI job `postgres-auth-failure-log` 真机触发（run `46910101753` success，真实日志 `stage=database.connect` + `password authentication failed`，3 passed，无 skip）。**残留**：`jobs.connect`/`jobs.migrate`/`database.migrate` 三个 stage 未各自造场景（共用同一 `startup_failure`）。
 
 ## 03 · P1：让订阅模板贯通写入与下载
 
@@ -67,7 +67,7 @@
 
 **执行状态**：已实施，提交 `76f7f1b`。
 **已验证**：`cargo test -p distribution` 45 passed；`subscription_render` 4 passed（一次性 PG 集群），新增端到端用例覆盖上述四项验收点。
-**未验证（不计为通过）**：「DB 故障 → 500」的集成用例未写（需在共享测试库改表结构，会与并行测试互扰）；该语义由 `Result` 逐层上抛实现，仅经编译/clippy 验证。
+**已闭合（卡 11）**：DB 故障 → 500 的集成测试已写并真机通过（run `4183b76`，6 passed，PG 日志坐实故障命中 `format_configs` 查询），证明未被伪装成「无覆盖」。
 
 ## 04 · P1：让 Fetch 派发可恢复、重投不重复对账
 
@@ -79,7 +79,7 @@
 
 **执行状态**：已实施，提交 `c24e551`（新迁移 `0018_fetch_dispatch`，未改动已发布迁移）。
 **已验证**：`cargo test --workspace`（全新一次性双库）**235 passed / 0 failed / 55 组**；新增 `apps/worker/tests/fetch_dispatch.rs` 6 例覆盖上述全部五个故障场景。
-**未验证（不计为通过）**：真机 compose 下的进程 kill 恢复——由卡 05 的 CI 场景覆盖。
+**已闭合（卡 09）**：真机 compose 下的派发恢复由 `subscription-loop` job 的 kill-recovery step 验证（run `46910101753` success，确定性故障注入：停 worker → 注入已提交未推送的 dispatch → 重启 → 恰好 1 条 finished run）。**残留**：「推送成功但未确认即退出」窗口未在真机 compose 单独复现，仅由一次性双库故障注入测试覆盖。
 
 ## 05 · P1：在 CI 验证真实订阅闭环
 
@@ -126,23 +126,25 @@
 | 宽松档案（全部命中） | 300 | 300 | 300 | 42.1 ms |
 
 解密数恒等于全表 Linked 数，与档案严格程度无关（严格档案多解了 189 个最终被丢弃的载荷），但两种档案延迟仅差约 2.4 ms，**未观察到可复现收益**，故按卡内约定**只提交测量结论**。
-**未覆盖**：大规模（>1e3）与并发场景。
+**未覆盖（真实残留）**：大规模（>1e3）与并发场景。
 
 ---
 
 ## 状态汇总
 
-| 卡 | 优先级 | 提交 | 代码 | 真实 CI 证明 |
-| --- | --- | --- | --- | --- |
-| 01 备份可恢复 | P0 | `9b2f445` | ✅ | 随 `76f7f1b` 的 CI run **success**（compose/`sub` 验收项仍待卡 05） |
-| 02 删除 DSN 日志 | P0 | `86f5bd3` | ✅ | 同上 **success** |
-| 03 订阅模板贯通 | P1 | `76f7f1b` | ✅ | **success** |
-| 04 Fetch 派发可恢复 | P1 | `c24e551` | ✅ | **`success`**（run `46621502480`）|
-| 05 CI 真实订阅闭环 | P1 | `f7cdbad` → 修复 `4785a5f` | ✅ | **`success`**（run `46644173504`，6 job 全绿，含本 job）|
-| 06 UI 交付说明 | P2 | `8612116` | ✅ | 文档类，无运行时验收 |
-| 07 热路径测量 | P2 | `295192c` | ✅（仅测量） | 测量结论已记录，未改代码 |
+| 卡 | 优先级 | 代码 | 真实 CI 证明 |
+| --- | --- | --- | --- |
+| 01 备份可恢复 | P0 | ✅ | **success**（compose 级由卡 08 的 `backup-restore` job 证明）|
+| 02 删除 DSN 日志 | P0 | ✅ | **success** |
+| 03 订阅模板贯通 | P1 | ✅ | **success** |
+| 04 Fetch 派发可恢复 | P1 | ✅ | **success** |
+| 05 CI 真实订阅闭环 | P1 | ✅ | **success**（含真实 API+worker+apalis 闭环）|
+| 06 UI 交付说明 | P2 | ✅ | 文档类，无运行时验收 |
+| 07 热路径测量 | P2 | ✅（仅测量） | 测量结论已记录，未改代码 |
 
-**最终 CI 状态**：`4785a5f` 的 run `46644173504` → **success**，6 个 job 全部通过（`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop`）。这覆盖了 01/02/03/04 的代码合并后门禁，以及 05 的端到端闭环。
+> **提交 SHA 说明**：本文件最初记录的提交号（`9b2f445`、`76f7f1b`、`c24e551` 等）在后续多次历史重写后已全部失效。当前真实历史以 `git log` 与 `docs/rebuild/18-audit-round2.md` 的逐卡记录为准；7 张卡的实现集中收录于提交 `43857cf`（原 `db97985`），该提交的 author=OPaimon、co-author=takomitkm。
+
+**最终 CI 状态**：最新 run `46934104646` → **success**，**8 个 job 全部通过**：`fmt + clippy`、`workspace tests (postgres)`、`cargo deny`、`docker build + compose config`、`clean-room stack up + API smoke`、`real subscription loop`（含 kill-recovery）、`two-db backup -> isolated restore proof`、`password-auth failure log redaction`。这覆盖 01–05 的代码门禁与端到端闭环，以及 08–11 的补测验收。
 
 **已闭合（卡 08）**：卡 01 的备份恢复专属验收已由新增的 `backup-restore` CI job 证明——run `46868231605` success，7 个 job 全绿，含 `two-db backup -> isolated restore proof`。该 job 在隔离项目恢复后用原始 `PAYLOAD_KEY` 与预置 token 下载到含预置节点的订阅，并回读按 source UUID 标记的 apalis 队列任务（非行数比较）；三个坏归档负例均非 0 退出且源容器/卷未变。详见 `18-audit-round2.md` §卡 08。
 
@@ -153,4 +155,16 @@
 
 过程中被 CI 真实抓出的三个问题（podman-first 探测、kill 竞态、socket 目录权限）均已修复，详见 `18-audit-round2.md`。
 
-集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**236 passed / 0 failed / 55 组**（含 `P0-03` 新增的非空回归测试）。
+集成门禁（校机，rust 1.99.1）：`cargo fmt --all --check` 0 diff；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo test --workspace`（全新一次性双库）**241 passed / 0 failed / 56 组**（含各卡新增回归测试）。
+
+
+---
+
+## 仍未被证明覆盖的残留（真实、未掩饰）
+
+1. **卡 09**：「推送成功但未确认即退出」窗口未在真机 compose 下单独复现；仅由 `apps/worker/tests/fetch_dispatch.rs` 在一次性双库中的故障注入测试覆盖。
+2. **卡 10**：只真机验证了 `database.connect` 一个 failure stage；`jobs.connect`/`jobs.migrate`/`database.migrate` 共用同一 `startup_failure` 函数（由 card 02 单测覆盖），未各自造场景。
+3. **卡 07**：订阅热路径测量只覆盖 n=300 的合成数据；大规模（>1e3）与并发场景未覆盖，未观察到可复现收益，故未改生产代码。
+4. **卡 06**：管理 UI 本身未纳入交付（任务卡允许的默认分支：只修交付说明），`web/vben-admin` 仍缺可构建工程入口。
+
+以上均为「未做/未证」，不是失败——不因为相关代码已合并就记为通过。
