@@ -148,6 +148,9 @@ jobs:
   smoke:
     name: clean-room stack up + API smoke
     runs-on: ubuntu-latest
+    # The served UI is the real build, downloaded from this job's artifact.
+    # Without the dependency the download races the upload and fails.
+    needs: web-build
     steps:
       - uses: actions/checkout@v4
       - name: prepare .env (CI placeholder secrets)
@@ -173,6 +176,21 @@ jobs:
         run: docker compose -f deploy/compose.yaml --env-file deploy/.env up -d --build --wait postgres curse caddy
       - name: /health
         run: curl -fsS http://127.0.0.1:21380/health
+      - name: admin UI is the real panel, not the placeholder
+        # A 200 on / proves nothing (the placeholder page also returned 200).
+        # Assert the built SPA is served: the title and the hashed asset bundle.
+        run: |
+          body=$(curl -fsS http://127.0.0.1:21380/)
+          echo "$body" | grep -q 'Phlogo 管理面板' || {
+            echo "::error::admin index.html is not the built panel"; echo "$body"; exit 1; }
+          echo "$body" | grep -q '/assets/index-' || {
+            echo "::error::no hashed asset bundle referenced"; echo "$body"; exit 1; }
+          echo "$body" | grep -qi 'has not been built' && {
+            echo "::error::placeholder page is still being served"; exit 1; }
+          asset=$(echo "$body" | grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' | head -1)
+          echo "asset=$asset"
+          curl -fsS "http://127.0.0.1:21380$asset" -o /dev/null
+          echo "admin UI OK"
       - name: /api-docs/openapi.json reachable from the edge
         run: curl -fsS http://127.0.0.1:21380/api-docs/openapi.json | head -c 200
       - name: login returns a token
