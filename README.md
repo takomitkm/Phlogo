@@ -60,7 +60,7 @@ Phlogo Gnosis 是一个免费订阅项目：从互联网上的订阅源和节点
 - 测活与评分：MiaoSpeed WS 初筛+复筛、跨 tag 存活合并、EWMA 可解释评分、分级阈值可配。
 - 筛选引擎：类型化 AST（白名单字段/运算符）、SQL 下推（`nodes/search`、`sources/search`、`filter/preview`）。
 - 分发：Clash/Sing-box/Base64 三格式、每格式模板可自定义（`format-configs`，写入时校验）、ETag 语义的档案版本失效。
-- 管理 API 开箱即用（Dashboard / Sources / Nodes / Checks / Scoring / Subscriptions / Sponsors / 配置 等路由均已实现）；仓库 `web/vben-admin/` 下的**管理页源码尚未打包**成可构建工程（缺 package.json / 脚手架 / 锁文件），当前不随部署交付可用 UI，`/` 返回占位页。将 UI 纳入交付需先补齐 Vben 工程并验证登录/来源/档案页。（见 `docs/rebuild/18-audit-round2.md` §P2-06）
+- 管理 API 开箱即用（Dashboard / Sources / Nodes / Checks / Scoring / Subscriptions / Sponsors / 配置 等路由均已实现）；仓库 `web/vben-admin/` 已补齐为**可独立构建的自研外壳工程**（Vue3 + Element Plus，青龙风格暗色侧栏），`pnpm build` 产物随 CI 注入 `deploy/web-dist/` 后由 Caddy 直接提供服务，`/` 即管理面板（登录 → 仪表盘 → 来源/节点/档案页）。
 - 可观测性：`/metrics`（Prometheus）、JSON 结构化日志 + 敏感字段 redaction。
 - 安全：三层身份（Public / AdminJWT / ServiceBearer）按**最小权限白名单**强制（fail-closed；ServiceBearer 仅 `POST /sources` 与 `POST /fetch/trigger`，其余一律 403）、登录限流（IP 桶、PROXY protocol 真实 IP、不信任 XFF）。
 
@@ -101,7 +101,7 @@ apps/curse       管理面（crate 名 curse / 二进制 curse）：路由、权
 apps/worker      抓取/测活/清理闭环（Apalis PG 队列）
 crates/        domain · database · registry · fetch · vproxy-adapter · checker-miaospeed
                lifecycle · scoring · filter · distribution · observability · config · api-contract
-web/vben-admin 管理页源码（Vben 5 + Element Plus，页面在 src/views/phlogo/；**未打包**——见上）
+web/vben-admin 管理面板（Vue3 + Element Plus 自研外壳工程，页面在 src/views/phlogo/；`pnpm install && pnpm build` 产物拷贝为 deploy/web-dist/，Caddy 托管）
 deploy/        compose 拓扑 · Dockerfile.curse/worker · Caddyfile · postgres-init
 migrations/    SQLx 版本化迁移（0001–0011）
 docs/          领域文档 + rebuild/（重构全程记录）

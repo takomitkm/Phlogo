@@ -1,0 +1,107 @@
+/* Phlogo admin dark theme overrides (Qinglong-style).
+ * Element Plus ships a light theme by default; this file redefines its CSS
+ * variables so tables/cards/dialogs match the dark shell. Pages themselves stay
+ * unchanged (they only use el-* components + ElMessage). */
+
+:root {
+  --el-color-primary: #7c9cff;
+  --el-bg-color: #232733;
+  --el-bg-color-page: #171a22;
+  --el-bg-color-overlay: #2b3040;
+  --el-text-color-primary: #e8eaf0;
+  --el-text-color-regular: #c3c8d6;
+  --el-text-color-secondary: #8b91a3;
+  --el-border-color: #3a4152;
+  --el-border-color-light: #323947;
+  --el-fill-color-blank: transparent;
+  --el-fill-color-light: #262b38;
+  --el-fill-color-lighter: #20242f;
+  --el-mask-color: rgba(10, 12, 18, 0.7);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  background: #171a22;
+  color: #e8eaf0;
+  font-family: 'Inter', 'Microsoft YaHei UI', system-ui, sans-serif;
+}
+
+/* Cards + tables in pages */
+.el-card {
+  background: #20242f;
+  border-color: #323947;
+  color: #d5d9e4;
+}
+.el-card__header {
+  border-bottom-color: #323947;
+}
+.el-table {
+  background: transparent;
+  color: #c3c8d6;
+}
+.el-table tr,
+.el-table th.el-table__cell,
+.el-table td.el-table__cell {
+  background-color: transparent;
+  border-bottom-color: #2c3240;
+}
+.el-table th.el-table__cell {
+  background-color: #232733;
+  color: #a7adbd;
+}
+.el-table--enable-row-hover .el-table__body tr:hover > td.el-table__cell {
+  background-color: #262b38;
+}
+.el-table--border,
+.el-table--group {
+  border-color: #323947;
+}
+.el-table::before {
+  background-color: #323947;
+}
+.el-dialog,
+.el-drawer {
+  background: #20242f;
+  color: #d5d9e4;
+}
+.el-dialog__title,
+.el-drawer__title {
+  color: #e8eaf0;
+}
+.el-input__wrapper,
+.el-textarea__inner,
+.el-select__wrapper {
+  background-color: #171a22;
+  box-shadow: 0 0 0 1px #323947 inset;
+}
+.el-input__inner,
+.el-textarea__inner {
+  color: #d5d9e4;
+}
+.el-select-dropdown__item {
+  color: #c3c8d6;
+}
+.el-select-dropdown__item.hover,
+.el-select-dropdown__item:hover {
+  background-color: #2b3040;
+  color: #e8eaf0;
+}
+.el-pagination .btn-prev,
+.el-pagination .btn-next,
+.el-pagination .el-pager li {
+  background: transparent;
+  color: #a7adbd;
+}
+.el-pagination .el-pager li.is-active {
+  color: #7c9cff;
+}
+.el-statistic__head,
+.el-statistic__number {
+  color: #a7adbd;
+}
+.el-statistic__number {
+  color: #e8eaf0;
+}

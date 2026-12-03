@@ -241,3 +241,5 @@ pnpm build            # 产物到 dist/；预期退出码 0
   漂移检测（CI 提示）是关键防线。
 - **dev/prod base URL 混淆**：`VITE_API_BASE_URL` 默认 `/api` 依赖反代；若误把 `localhost:8080` 编译进生产包，
   部署后即无法访问 API。
+
+> **决策更新（2026-12-03）**：本卡的「不 vendor Vben monorepo、CI 按固定 tag 拉 zip」方案被**自研最小外壳方案**取代——仓库 8 个页面已验证零 @vben/* 依赖（仅 vue / element-plus / vue-router / 自身 api），故在 `web/vben-admin/` 补齐 package.json / vite.config / tsconfig / lockfile，青龙风格暗色侧栏 + 登录页 + 路由守卫，`pnpm build` 产物直接托管于 `deploy/web-dist/`。CI 经 `web-build` job 执行同样三命令，不再需要外部 checkout。旧方案保留作历史记录。

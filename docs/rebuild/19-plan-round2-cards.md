@@ -165,4 +165,4 @@
 1. ~~卡 09：「推送成功但未确认即退出」窗口~~ **已闭合**：CI 的 `subscription-loop` job 新增 `push-ack-recovery` step，把注入的 `push_state='pushing'`、`attempts=1`、`visible_at` 已过期的 dispatch 行恢复（实测恰好 1 条 finished run，`attempts` 变 2，run_id 不变）。run `46986023509` success，该 step 与 `kill-recovery` 一起全绿。
 2. ~~卡 10：另外三个 failure stage~~ **已闭合**：CI 的 `password-auth-failure-log` job 三个 probe（`jobs.connect` / `jobs.migrate` / `database.migrate`）全部 success，各用唯一凭据证明 DSN 不进 stdout/stderr。
 3. ~~卡 07：大规模 / 并发~~ **已测、无收益、不改代码**：N=300/1000/3000/5000 实测，strict 与 permissive 延迟差在噪声内（1.4 / -8.3 / 1 / -1.2 ms），并发（4 路）无并行加速。按卡内规则只交付测量结论，生产代码未动。
-4. 卡 06：管理 UI 本身未纳入交付（任务卡允许的默认分支：只修交付说明）。`web/vben-admin` 现只有源码片段（缺 package.json/vite 入口/index.html/锁文件），`deploy/web-dist/index.html` 是占位页——**当前没有可用的管理 UI**。需要产品决策：是否纳入交付？若要，需另开实现任务补 Vben 工程并接通登录。
+4. ~~卡 06：管理 UI 本身~~ **已交付（2026-12-03，用户拍板并实施）**：`web/vben-admin` 补齐为**可独立构建的自研外壳工程**（Vue3 + Element Plus，青龙风格暗色侧栏，复用原有 8 页源码，零 @vben/* 依赖），`scripts/build-admin-ui.sh` 构建产物注入 `deploy/web-dist/` 由 Caddy 托管；CI 新增 `web-build` job（typecheck + build + artifact），smoke job 下载产物后起栈。登录/仪表盘/来源/档案页均可用。

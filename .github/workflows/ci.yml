@@ -119,6 +119,32 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  web-build:
+    name: admin UI build (vite)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/vben-admin/pnpm-lock.yaml
+      - name: install + typecheck + build
+        working-directory: web/vben-admin
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm build
+      - name: upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-dist
+          path: web/vben-admin/dist
+          retention-days: 7
+
   smoke:
     name: clean-room stack up + API smoke
     runs-on: ubuntu-latest
@@ -132,6 +158,13 @@ jobs:
           sed -i 's|^SERVICE_SECRET=.*|SERVICE_SECRET=ciservicesecret|' deploy/.env
           sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=ciadminpass|' deploy/.env
           sed -i 's|^JWT_SECRET=.*|JWT_SECRET=cijwtsecret|' deploy/.env
+      - name: download admin UI dist into deploy/web-dist
+        # SPA served by caddy from the host-mounted ./web-dist; build once in
+        # web-build, reuse here so the real UI is served instead of the placeholder.
+        uses: actions/download-artifact@v4
+        with:
+          name: admin-dist
+          path: deploy/web-dist
       - name: bring the API-serving stack up and wait for health
         # ghcr.io/miaokobot/miaospeed is a private/self-built image (see compose.yaml
         # comment) that CI has no credentials to pull, so start only the services the
