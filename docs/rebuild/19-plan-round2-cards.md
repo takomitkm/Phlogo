@@ -165,4 +165,8 @@
 1. ~~卡 09：「推送成功但未确认即退出」窗口~~ **已闭合**：CI 的 `subscription-loop` job 新增 `push-ack-recovery` step，把注入的 `push_state='pushing'`、`attempts=1`、`visible_at` 已过期的 dispatch 行恢复（实测恰好 1 条 finished run，`attempts` 变 2，run_id 不变）。run `46986023509` success，该 step 与 `kill-recovery` 一起全绿。
 2. ~~卡 10：另外三个 failure stage~~ **已闭合**：CI 的 `password-auth-failure-log` job 三个 probe（`jobs.connect` / `jobs.migrate` / `database.migrate`）全部 success，各用唯一凭据证明 DSN 不进 stdout/stderr。
 3. ~~卡 07：大规模 / 并发~~ **已测、无收益、不改代码**：N=300/1000/3000/5000 实测，strict 与 permissive 延迟差在噪声内（1.4 / -8.3 / 1 / -1.2 ms），并发（4 路）无并行加速。按卡内规则只交付测量结论，生产代码未动。
-4. ~~卡 06：管理 UI 本身~~ **已交付（2026-12-03，用户拍板并实施）**：`web/vben-admin` 补齐为**可独立构建的自研外壳工程**（Vue3 + Element Plus，青龙风格暗色侧栏，复用原有 8 页源码，零 @vben/* 依赖），`scripts/build-admin-ui.sh` 构建产物注入 `deploy/web-dist/` 由 Caddy 托管；CI 新增 `web-build` job（typecheck + build + artifact），smoke job 下载产物后起栈。登录/仪表盘/来源/档案页均可用。
+4. ~~卡 06：管理 UI 本身~~ **已交付并由真后端浏览器验收（2026-12-03）**：
+   - `web/vben-admin` 补齐为可独立构建的自研外壳（Vue3 + Element Plus，青龙风格暗色侧栏，复用 8 页源码，零 @vben/* 依赖）；CI `web-build` job + smoke 下载产物起栈。
+   - **真后端验收**（本机 podman 起全栈：postgres + curse + caddy + worker，镜像由 CI 导出经 7897 代理拉取）：Firefox 实测登录（真 JWT）→ 仪表盘（3 节点/2 源/协议分布）→ 节点池（真实 identity hash）→ 深链刷新 → 来源/测活/评分/订阅/赞助者页；无 console 错误。
+   - **真后端才暴露的缺陷已修**：① Caddy 只有 `file_server` 无 SPA fallback，`/login`、`/phlogo/*` 深链/刷新 404 → 改 `handle` 块 + `try_files`，并加 CI 深链断言（API 前缀不受影响）；② 登录页被套在侧栏里 → `route.meta.public` 分流全屏渲染。
+   - 最终 CI run `47082152793` → success，9/9 job 全绿，含 `SPA deep links survive a refresh`。
