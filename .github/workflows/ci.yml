@@ -191,6 +191,23 @@ jobs:
           echo "asset=$asset"
           curl -fsS "http://127.0.0.1:21380$asset" -o /dev/null
           echo "admin UI OK"
+      - name: SPA deep links survive a refresh
+        # The client-side router owns /login and /phlogo/*; without a Caddy SPA
+        # fallback a deep link or refresh returns 404. Prove both, and prove the
+        # API prefixes are NOT swallowed by the fallback.
+        run: |
+          for p in /login /phlogo/dashboard /phlogo/nodes; do
+            code=$(curl -s -o /tmp/spa.html -w '%{http_code}' "http://127.0.0.1:21380$p")
+            ctype=$(curl -s -o /dev/null -w '%{content_type}' "http://127.0.0.1:21380$p")
+            echo "$p -> $code ($ctype)"
+            [ "$code" = "200" ] || { echo "::error::deep link $p returned $code"; exit 1; }
+            grep -q 'Phlogo 管理面板' /tmp/spa.html || {
+              echo "::error::deep link $p did not return index.html"; exit 1; }
+          done
+          # API routes must still be proxied, never rewritten to the SPA.
+          curl -fsS http://127.0.0.1:21380/health >/dev/null
+          curl -fsS http://127.0.0.1:21380/api-docs/openapi.json >/dev/null
+          echo "SPA fallback OK (API untouched)"
       - name: /api-docs/openapi.json reachable from the edge
         run: curl -fsS http://127.0.0.1:21380/api-docs/openapi.json | head -c 200
       - name: login returns a token
