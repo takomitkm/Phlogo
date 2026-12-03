@@ -19,3 +19,8 @@
 /deploy/substore-sidecar/index.mjs
 # pnpm-lock.yaml IS committed on purpose (frozen install in CI).
 *.log
+dist/
+
+# python bytecode
+__pycache__/
+*.pyc

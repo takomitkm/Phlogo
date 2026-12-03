@@ -38,7 +38,9 @@ async function goHome() {
 </script>
 
 <template>
-  <el-container class="app-shell">
+  <!-- Login (public routes) renders bare full-screen; authenticated routes get the shell. -->
+  <router-view v-if="route.meta.public" />
+  <el-container v-else class="app-shell">
     <el-aside :width="collapsed ? '64px' : '220px'" class="sidebar">
       <div class="logo">
         <span class="logo-mark">◆</span>
