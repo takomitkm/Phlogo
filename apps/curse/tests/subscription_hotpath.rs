@@ -250,6 +250,141 @@ async fn measure_concurrent(pool: &PgPool, keep_prefix: &str, calls: usize) -> C
     }
 }
 
+/// Seed a small deterministic edge-case matrix for card 07's acceptance:
+/// normal / no-region / dead health / no-health-row / different-prefix nodes.
+/// Returns the seeded node ids so the test can clean them up.
+async fn seed_edge_cases(pool: &PgPool) -> Vec<Uuid> {
+    // (server, region metric, health status)
+    let cases: [(&str, Option<&str>, Option<&str>); 5] = [
+        ("bench-1-normal", Some("bench"), Some("alive")),
+        ("bench-1-noregion", None, Some("alive")),
+        ("bench-1-dead", Some("bench"), Some("dead")),
+        ("bench-1-nohealth", Some("bench"), None),
+        ("bench-2-other", Some("bench"), Some("alive")),
+    ];
+    let mut ids = Vec::with_capacity(cases.len());
+    for (server, region, health) in cases {
+        let id = Uuid::new_v4();
+        let hash_part = Uuid::new_v4().simple().to_string();
+        sqlx::query(
+            "INSERT INTO nodes (id,identity_hash,fingerprint_version,protocol,server,port,\
+             first_seen_at,last_seen_at,created_at,updated_at,membership,raw_config_reference) \
+             VALUES ($1,$2,1,'trojan',$3,443,now(),now(),now(),now(),'Linked','')",
+        )
+        .bind(id)
+        .bind(format!("{hash_part}{hash_part}"))
+        .bind(server)
+        .execute(pool)
+        .await
+        .expect("insert edge node");
+
+        let payload =
+            format!(r#"{{"type":"trojan","server":"{server}","port":443,"password":"pw"}}"#);
+        let sealed = payload_crypto::global()
+            .seal(
+                &payload_crypto::aad_for(&id.to_string()),
+                payload.as_bytes(),
+            )
+            .expect("seal edge payload");
+        sqlx::query(
+            "INSERT INTO node_payloads (node_id,key_version,nonce,ciphertext,updated_at) \
+             VALUES ($1,$2,$3,$4,now())",
+        )
+        .bind(id)
+        .bind(sealed.key_version)
+        .bind(sealed.nonce.to_vec())
+        .bind(sealed.ciphertext)
+        .execute(pool)
+        .await
+        .expect("insert edge payload");
+
+        let run_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO check_runs (id,checker_tag,node_count,status,started_at) \
+             VALUES ($1,'default',1,'finished',now())",
+        )
+        .bind(run_id)
+        .execute(pool)
+        .await
+        .expect("insert edge check run");
+
+        let metrics = match region {
+            Some(r) => serde_json::json!({"region": r}),
+            // Unknown region: no `region` key at all (the production query's
+            // `metrics ? 'region'` predicate then yields NULL).
+            None => serde_json::json!({"tag": "no-region"}),
+        };
+        sqlx::query(
+            "INSERT INTO node_check_results \
+             (node_id,check_run_id,checker_tag,metrics,result_status,checked_at) \
+             VALUES ($1,$2,'default',$3,'ok',now())",
+        )
+        .bind(id)
+        .bind(run_id)
+        .bind(metrics)
+        .execute(pool)
+        .await
+        .expect("insert edge check result");
+
+        if let Some(h) = health {
+            sqlx::query(
+                "INSERT INTO node_status (node_id,checker_tag,health,last_checked_at) \
+                 VALUES ($1,'default',$2,now())",
+            )
+            .bind(id)
+            .bind(h)
+            .execute(pool)
+            .await
+            .expect("insert edge node status");
+        }
+        // health == None leaves NO node_status row, so the production CASE
+        // expression returns NULL (unknown health) for that node.
+
+        ids.push(id);
+    }
+    ids
+}
+
+#[tokio::test]
+async fn hotpath_covers_empty_candidates_unknown_region_and_health() {
+    let Some(pool) = setup().await else {
+        return;
+    };
+    let ids = seed_edge_cases(&pool).await;
+
+    // Keep the measurement in one task so cleanup still runs on a panic.
+    let measure_pool = pool.clone();
+    let measurement = tokio::spawn(async move {
+        let empty = measure(&measure_pool, "bench-no-such-prefix").await;
+        let strict = measure(&measure_pool, "bench-1").await;
+        let permissive = measure(&measure_pool, "bench-").await;
+        (empty, strict, permissive)
+    });
+    let (empty, strict, permissive) = measurement.await.expect("edge measurement panicked");
+    cleanup(&pool, &ids).await;
+
+    println!(
+        "HOTPATH edge cases: empty(kept={}) strict(kept={}) permissive(kept={}) \
+         rows_read={}/{} decrypted={}/{}",
+        empty.2, strict.2, permissive.2, empty.0, strict.0, empty.1, strict.1
+    );
+
+    // Logical invariants only; timings are informational.
+    assert!(empty.0 >= 5, "edge fixtures must be read");
+    assert_eq!(empty.2, 0, "no matching candidate must keep nothing");
+    assert_eq!(empty.1, empty.0, "payloads are decrypted before filtering");
+    // Only bench-1-normal survives: noregion / dead / nohealth are filtered,
+    // and bench-2-other fails the server-prefix match.
+    assert_eq!(strict.2, 1, "only the fully-qualified node survives strict");
+    // Permissive prefix keeps bench-1-normal and bench-2-other, but still drops
+    // the unknown-region and non-alive-health nodes.
+    assert_eq!(
+        permissive.2, 2,
+        "unknown region and non-alive health must stay filtered"
+    );
+    assert_eq!(strict.1, strict.0, "decryption happens before every filter");
+}
+
 #[tokio::test]
 async fn measure_subscription_hot_path() {
     let Some(pool) = setup().await else {
