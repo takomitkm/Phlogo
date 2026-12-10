@@ -9,8 +9,10 @@
 - Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
-- End commit: `9ca3c9b` (core, adapters and docs). Pushed to `main` as a
-  fast-forward (`f183754..9ca3c9b`). CI run `48594004435` (Go verify) succeeded.
+- End commit: `a9401bd` (unified PhlogoGnosis rename). Functional code landed in
+  `2946644` (core), `8fe3d71` (adapters/demo) and `9ca3c9b` (docs); `97ae08d`
+  recorded the first CI run. All pushes were fast-forwards. CI run `48597695348`
+  on the rename commit succeeded; earlier run `48594004435` also succeeded.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
 - Package count: 18 (`go list ./... | wc -l`).
@@ -223,7 +225,8 @@ go vet ./...          → exit 0
 go build ./...        → exit 0
 go test ./...         → 18 packages, all ok
 go test -race ./...   → all ok, no DATA RACE
-GitHub Actions run 48594004435 (gofmt/vet/build/test/race/adapter/golden/bench/fuzz) → success
+GitHub Actions runs 48594004435 (pre-rename) and 48597695348 (rename commit) →
+success (gofmt/vet/build/test/race/adapter/golden/bench/fuzz)
 ```
 
 Test files cover domain/path identity, observation states, measurement sharing and
