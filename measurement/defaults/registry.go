@@ -76,6 +76,8 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "STUN_FILTERING_BEHAVIOR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.filtering_behavior", Description: "RFC 5780 NAT filtering behavior"},
 		{ID: "STUN_NAT_TYPE", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_type", Description: "NAT type; unknown when conditions are insufficient"},
 		{ID: "STUN_NAT_UNKNOWN_REASON", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_unknown_reason", Description: "Why the NAT type could not be determined"},
+		{ID: "STUN_IP_FAMILY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.ip_family", Description: "Address family of the STUN mapped address"},
+		{ID: "STUN_IPV6_NAT_CLASS", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.ipv6_nat_class", Description: "IPv6 NAT class (no_nat / nat66 / unknown); unknown without an alternate endpoint"},
 		{ID: "GEOIP_COUNTRY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.country", Description: "GeoIP country"},
 		{ID: "GEOIP_ISP", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.isp", Description: "GeoIP ISP"},
 		{ID: "GEOIP_ASN", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.asn", Description: "GeoIP ASN"},

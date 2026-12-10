@@ -95,7 +95,9 @@ final recommendation is applied to the live selection. See
 - No proxy configuration parser, no MiaoSpeed WebSocket protocol, no admin API, no
   PostgreSQL/Redis/message queue, no shared daemon (the agents expose a loopback
   API only).
-- IPv6 STUN classification, QUIC handshake probing, ICMP/path-MTU discovery,
+- IPv6 STUN classification reports `ipv4`/`ipv6`, `no_nat`/`nat66`/`unknown` and
+  never guesses without an alternate endpoint; deployment evidence is in
+  `docs/evidence/04/`. QUIC handshake probing, ICMP/path-MTU discovery,
   multi-hop orchestration, connection migration, MPTCP and a script sandbox are
   explicitly deferred; see [ROADMAP](docs/implementation/ROADMAP.md).
 

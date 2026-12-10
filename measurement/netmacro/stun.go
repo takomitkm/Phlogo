@@ -58,6 +58,27 @@ const (
 	NATUnknown            NATType = "unknown"
 )
 
+// NATAddressFamily is the address family of the observed mapped address.
+type NATAddressFamily string
+
+const (
+	NATFamilyIPv4    NATAddressFamily = "ipv4"
+	NATFamilyIPv6    NATAddressFamily = "ipv6"
+	NATFamilyUnknown NATAddressFamily = "unknown"
+)
+
+// IPv6NATClass separates "no NAT" from NAT66 on IPv6 paths. It is only derived
+// when the alternate-endpoint probes succeeded and the local source address is
+// known; otherwise it stays unknown (the ROADMAP hard constraint: no alternate
+// endpoint must mean unknown, never a guess).
+type IPv6NATClass string
+
+const (
+	IPv6NoNAT          IPv6NATClass = "no_nat"
+	IPv6NAT66          IPv6NATClass = "nat66"
+	IPv6NATClassUnknown IPv6NATClass = "unknown"
+)
+
 // STUNResult is the outcome of the STUN/NAT probes.
 type STUNResult struct {
 	BindingOK              bool
@@ -67,6 +88,8 @@ type STUNResult struct {
 	Filtering              NATFilteringBehavior
 	ChangeRequestSupported bool
 	NATType                NATType
+	Family                 NATAddressFamily
+	IPv6NATClass           IPv6NATClass
 	UnknownReason          string
 }
 
@@ -273,7 +296,7 @@ func udpSTUNNAT(ctx context.Context, in measurement.MacroInput, primary, alt str
 	if timeout <= 0 {
 		timeout = 800 * time.Millisecond
 	}
-	res := STUNResult{BindingOK: false, Mapping: MappingUnknown, Filtering: FilteringUnknown, NATType: NATUnknown}
+	res := STUNResult{BindingOK: false, Mapping: MappingUnknown, Filtering: FilteringUnknown, NATType: NATUnknown, Family: NATFamilyUnknown, IPv6NATClass: IPv6NATClassUnknown}
 	primaryAddr, _ := net.ResolveUDPAddr("udp", primary)
 
 	// Test I: basic binding.
@@ -285,8 +308,10 @@ func udpSTUNNAT(ctx context.Context, in measurement.MacroInput, primary, alt str
 	}
 	res.BindingOK = true
 	res.Mapped = m1
+	res.Family = addressFamily(m1)
 	out.Values["stun.binding_success"] = true
 	out.Values["stun.mapped_addr"] = m1.String()
+	out.Values["stun.ip_family"] = string(res.Family)
 
 	// Test II: binding to the alternate address.
 	var m2 *net.UDPAddr
@@ -301,6 +326,14 @@ func udpSTUNNAT(ctx context.Context, in measurement.MacroInput, primary, alt str
 		}
 	} else {
 		res.UnknownReason = "no alternate STUN endpoint configured"
+	}
+
+	// IPv6 NAT class: compare both mapped addresses with the local source
+	// address. Only an explicit equality/inequality is evidence; an unknown
+	// local address or a missing alternate endpoint keeps this unknown.
+	if res.Family == NATFamilyIPv6 {
+		res.IPv6NATClass = classifyIPv6NAT(localUDPAddr(conn, primary), m1, m2, alt != "")
+		out.Values["stun.ipv6_nat_class"] = string(res.IPv6NATClass)
 	}
 
 	// Tests III/IV: filtering behavior using CHANGE-REQUEST.
@@ -354,6 +387,9 @@ func classifyMapping(m1, m2 *net.UDPAddr) NATMappingBehavior {
 	if m1 == nil || m2 == nil {
 		return MappingUnknown
 	}
+	if (m1.IP.To4() != nil) != (m2.IP.To4() != nil) {
+		return MappingUnknown
+	}
 	if m1.Port == m2.Port && m1.IP.Equal(m2.IP) {
 		return MappingEndpointIndependent
 	}
@@ -361,6 +397,71 @@ func classifyMapping(m1, m2 *net.UDPAddr) NATMappingBehavior {
 		return MappingAddressDependent
 	}
 	return MappingAddressPortDependent
+}
+
+// addressFamily reports the family of a mapped STUN address.
+func addressFamily(addr *net.UDPAddr) NATAddressFamily {
+	if addr == nil || addr.IP == nil {
+		return NATFamilyUnknown
+	}
+	if addr.IP.To4() != nil {
+		return NATFamilyIPv4
+	}
+	return NATFamilyIPv6
+}
+
+// localSourceAddr resolves the local source address that the kernel would use
+// toward the STUN server. It never sends traffic. A wildcard/unavailable source
+// yields nil so callers keep the result unknown instead of guessing.
+func localSourceAddr(server string) *net.UDPAddr {
+	addr, err := net.ResolveUDPAddr("udp", server)
+	if err != nil || addr == nil || addr.IP == nil || addr.IP.IsUnspecified() {
+		return nil
+	}
+	conn, err := net.DialUDP("udp", nil, addr)
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+	local, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || local == nil || local.IP == nil || local.IP.IsUnspecified() {
+		return nil
+	}
+	return local
+}
+
+// localUDPAddr returns the local source address of the probing socket. A socket
+// bound to a wildcard address only knows its port; the source IP is taken from a
+// route lookup (no traffic is sent). If either half is unknown the result is nil.
+func localUDPAddr(conn net.PacketConn, server string) *net.UDPAddr {
+	local, ok := conn.LocalAddr().(*net.UDPAddr)
+	if !ok || local == nil {
+		return nil
+	}
+	if local.IP != nil && !local.IP.IsUnspecified() {
+		return local
+	}
+	probe := localSourceAddr(server)
+	if probe == nil {
+		return nil
+	}
+	return &net.UDPAddr{IP: probe.IP, Port: local.Port, Zone: local.Zone}
+}
+
+// classifyIPv6NAT distinguishes no NAT (both mapped addresses equal the local
+// source) from NAT66 (either probe observed a translated address). Without an
+// alternate endpoint or without a known local address the class is unknown.
+func classifyIPv6NAT(local, m1, m2 *net.UDPAddr, hasAlt bool) IPv6NATClass {
+	if !hasAlt || local == nil || local.IP.To4() != nil || m1 == nil || m2 == nil {
+		return IPv6NATClassUnknown
+	}
+	if sameUDPAddr(local, m1) && sameUDPAddr(local, m2) {
+		return IPv6NoNAT
+	}
+	if !sameUDPAddr(local, m1) || !sameUDPAddr(local, m2) {
+		return IPv6NAT66
+	}
+	return IPv6NATClassUnknown
 }
 
 func classifyNAT(mapping NATMappingBehavior, filtering NATFilteringBehavior) NATType {

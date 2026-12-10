@@ -79,7 +79,11 @@ reported alongside the average.
 ### UDP / STUN / NAT (`udp_packet`) and UDP burst (`udp_burst`)
 
 - Real UDP request/response with RTT, response bytes and connectivity.
-- Optional STUN binding: parses XOR-MAPPED-ADDRESS and MAPPED-ADDRESS.
+- Optional STUN binding: parses XOR-MAPPED-ADDRESS and MAPPED-ADDRESS for IPv4
+  and IPv6. The result reports `stun.ip_family`; IPv6 probes additionally
+  report `stun.ipv6_nat_class` (`no_nat` / `nat66` / `unknown`). The class is
+  only derived when primary and alternate bindings both succeed and the local
+  source address is known; without an alternate endpoint it is `unknown`.
 - NAT classification (`stun_nat` mode): binding to a primary and alternate
   endpoint, mapping behavior from mapped addresses, filtering behavior from
   `CHANGE-REQUEST` responses, and a NAT type only when both mapping and filtering
@@ -140,7 +144,9 @@ requirements. The catalog is documented in `MEASUREMENT-CATALOG.md`.
 
 - DNS timing through a proxy path is not measured; the proxy resolves remotely; `dns` metrics are absent rather than fabricated.
 - QUIC handshake probing is not implemented (`DEFER`).
-- IPv6 STUN alternate-address classification is not implemented; IPv4 is.
+- IPv6 STUN alternate-endpoint classification is implemented for the offline
+  loopback/test matrix; a real IPv6 deployment requires an IPv6 STUN server pair
+  and is recorded as an operator-run check (`-tags ipv6`), not as a default test.
 - Upload per-second series has a single bucket by design.
 - Script is not a security sandbox.
 - netem-based impairment tests are deferred in this environment; see
