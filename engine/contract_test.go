@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -76,5 +77,48 @@ func TestFakeEngineSupportsContract(t *testing.T) {
 	}
 	if len(f.applied) != 1 || f.applied[0].NodeID != n.ID {
 		t.Fatalf("applied = %+v", f.applied)
+	}
+}
+
+// fakePathEngine is a TEST-ONLY path host. It advertises the path catalog and
+// stream dial capabilities but deliberately refuses actual dials.
+type fakePathEngine struct{ paths []domain.PathInstance }
+
+func (f *fakePathEngine) Identity() engine.Identity {
+	return engine.Identity{Name: "fake-path", Version: "test"}
+}
+func (f *fakePathEngine) Capabilities() engine.Capabilities {
+	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true}
+}
+func (f *fakePathEngine) Paths(context.Context) ([]domain.PathInstance, error) { return f.paths, nil }
+func (f *fakePathEngine) DialPathStream(context.Context, domain.PathID, string, string) (net.Conn, error) {
+	return nil, engine.ErrCapabilityUnsupported
+}
+func (f *fakePathEngine) DialPathPacket(context.Context, domain.PathID, string, string) (net.PacketConn, error) {
+	return nil, engine.ErrCapabilityUnsupported
+}
+
+func TestPathContractAndUnsupportedDials(t *testing.T) {
+	now := time.Now().UTC()
+	hop, err := domain.NewHop(domain.HopExit, domain.HopDescriptor{
+		Protocol: domain.ProtocolTrojan, Endpoint: domain.Endpoint{Host: "exit.example", Port: 443}, IdentityKey: "key",
+	}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := domain.PathTemplate{ID: "t", Entry: domain.EntryInterface{Kind: domain.EntryKindDirect}, Hops: []domain.Hop{hop}, Transport: domain.Transport{Kind: "tcp"}}
+	path, err := domain.NewPathInstance(tpl, domain.TargetScope{Kind: domain.TargetEndpoint, Endpoint: &domain.Endpoint{Host: "target.example", Port: 443}}, nil, "ref", 1, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakePathEngine{}
+	var catalog engine.PathCatalog = f
+	var dialer engine.PathStreamDialer = f
+	paths, err := catalog.Paths(context.Background())
+	if err != nil || len(paths) != 0 {
+		t.Fatalf("paths = %v err = %v", paths, err)
+	}
+	if _, err := dialer.DialPathStream(context.Background(), path.ID, "tcp", "target.example:443"); !errors.Is(err, engine.ErrCapabilityUnsupported) {
+		t.Fatalf("unsupported dial must return ErrCapabilityUnsupported, got %v", err)
 	}
 }

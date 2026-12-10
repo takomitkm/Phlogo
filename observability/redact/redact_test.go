@@ -1,6 +1,11 @@
 package redact
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/takomitkm/Phlogo/domain"
+)
 
 func TestRedactsSecrets(t *testing.T) {
 	if got := RedactSecret("vmess-uuid-1234"); got != Redacted {
@@ -109,4 +114,33 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+func TestTargetRedaction(t *testing.T) {
+	if got := RedactHost("secret.example.com"); got == "secret.example.com" || !strings.HasPrefix(got, "host-") {
+		t.Fatalf("host redaction = %q", got)
+	}
+	if RedactHost("secret.example.com") != RedactHost("SECRET.example.com") {
+		t.Fatal("host redaction must be case-insensitive")
+	}
+	target := domain.TargetScope{Kind: domain.TargetEndpoint, Endpoint: &domain.Endpoint{Host: "secret.example.com", Port: 443}}
+	rendered := RedactTarget(target)
+	if strings.Contains(rendered, "secret") || !strings.Contains(rendered, ":443") {
+		t.Fatalf("target rendering = %q", rendered)
+	}
+	prov := domain.Provenance{
+		Target: target, LocalAddress: "192.0.2.10:1234", RemoteAddress: "203.0.113.5:443",
+		Source: domain.SourceActiveProbe, Observer: "local", Scope: domain.ScopePathEndToEnd,
+		PathID: "11111111-1111-1111-1111-111111111111",
+	}
+	redacted := RedactProvenance(prov)
+	if redacted.Target.Endpoint == nil || strings.Contains(redacted.Target.Endpoint.Host, "secret") {
+		t.Fatalf("redacted provenance target = %+v", redacted.Target)
+	}
+	if strings.Contains(redacted.LocalAddress, "192.0.2.10") || strings.Contains(redacted.RemoteAddress, "203.0.113.5") {
+		t.Fatalf("addresses were not redacted: %+v", redacted)
+	}
+	if redacted.PathID != prov.PathID {
+		t.Fatal("opaque path id should remain stable for correlation")
+	}
 }

@@ -10,6 +10,10 @@ import (
 	"net"
 	"sort"
 	"sync"
+	"time"
+
+	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/Phlogo/security"
 )
 
 // ValueKind describes a matrix output type.
@@ -37,7 +41,11 @@ type Matrix struct {
 	OutputKey   string
 	NeedsStream bool
 	NeedsPacket bool
-	Description string
+	// RequiredCapability, when set, is matched against the request's
+	// capabilities map. A missing capability yields an Unsupported result
+	// instead of a fake success.
+	RequiredCapability string
+	Description        string
 }
 
 // Validate checks the matrix definition.
@@ -61,6 +69,10 @@ func (m Matrix) Validate() error {
 type MacroOutput struct {
 	Values map[string]any
 	Errors map[string]string
+	// States optionally overrides the derived metric state per output key.
+	States map[string]domain.MetricState
+	// Confidence optionally overrides the per-key confidence.
+	Confidence map[string]float64
 }
 
 // MacroExecutor executes one measurement macro against a node. Implementations
@@ -74,11 +86,25 @@ type MacroExecutor interface {
 // Credentials never appear here: the dialer is provided by the adapter.
 type MacroInput struct {
 	NodeID      string
+	PathID      string
 	Endpoint    string
 	Params      map[string]any
 	DialStream  func(context.Context) (netConn, error)
 	DialPacket  func(context.Context) (packetConn, error)
 	DialNetwork func(context.Context, string) (netConn, error)
+	// DialStreamAddr dials a target address through this path. For proxy paths
+	// the host connects through the proxy; for direct paths it dials directly.
+	DialStreamAddr func(context.Context, string, string) (netConn, error)
+	// DialPacketAddr dials a UDP target address through this path.
+	DialPacketAddr func(context.Context, string, string) (packetConn, error)
+	// Guard validates probe targets. A nil guard means the caller owns target
+	// policy validation (the scheduler and adapters always supply one).
+	Guard *security.Guard
+	// Budget limits probe traffic. A nil budget means no byte budget is
+	// enforced by the macro.
+	Budget *Budget
+	// Provenance carries path/target context filled in by the executor.
+	Provenance domain.Provenance
 }
 
 type netConn = net.Conn
@@ -155,12 +181,24 @@ func (r *Registry) Matrices() []string {
 	return out
 }
 
-// MatrixResult is one Matrix result tied to a Macro execution.
+// MatrixResult is one Matrix result tied to a Macro execution. State is the
+// authoritative four-state (plus measured) result; Value is only non-nil when the
+// state carries a value. Zero is never used to mean unknown.
 type MatrixResult struct {
-	MatrixID  string
-	NodeID    string
-	Value     any
-	Err       string
-	MacroID   string
-	Timestamp int64
+	MatrixID   string
+	NodeID     string
+	PathID     string
+	Value      any
+	Err        string
+	MacroID    string
+	Timestamp  int64
+	State      domain.MetricState
+	Unit       string
+	Confidence float64
+	ValidUntil time.Time
+	Reasons    []string
+	Provenance domain.Provenance
 }
+
+// ErrMetricUnsupported marks a metric the current source cannot provide.
+var ErrMetricUnsupported = errors.New("measurement: metric unsupported")

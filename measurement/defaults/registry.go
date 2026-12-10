@@ -49,11 +49,24 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "SPEED_AVERAGE", Version: "1", Unit: "bytes/s", Kind: measurement.ValueKindFloat, MacroID: "http_speed", OutputKey: "speed.download_avg_bps", Description: "Alias: average download speed"},
 		{ID: "SPEED_MAX", Version: "1", Unit: "bytes/s", Kind: measurement.ValueKindFloat, MacroID: "http_speed", OutputKey: "speed.download_max_bps", Description: "Alias: maximum download speed"},
 		{ID: "SPEED_PER_SECOND", Version: "1", Unit: "series", Kind: measurement.ValueKindSeries, MacroID: "http_speed", OutputKey: "speed.download_per_second", Description: "Alias: download bytes per second"},
+		{ID: "TEST_PING_RTT_SAMPLES", Version: "1", Unit: "ms", Kind: measurement.ValueKindSeries, MacroID: "http_stream", OutputKey: "rtt.samples_ms", Description: "Raw RTT samples in probe order"},
+		{ID: "TEST_PING_P50_RTT", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "rtt.p50_ms", Description: "Median RTT"},
+		{ID: "TEST_PING_P95_RTT", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "rtt.p95_ms", Description: "P95 RTT"},
+		{ID: "TEST_PING_JITTER", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "rtt.jitter_ms", Description: "RTT jitter (mean absolute difference)"},
+		{ID: "TEST_PING_LOSS", Version: "1", Unit: "ratio", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "http.loss_rate", Description: "Probe loss ratio"},
+		{ID: "TEST_TTFB_AVG", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "ttfb.avg_ms", Description: "Average time to first byte"},
+		{ID: "TEST_TTFB_P95", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "ttfb.p95_ms", Description: "P95 time to first byte"},
+		{ID: "TEST_TLS_HANDSHAKE_AVG", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "http_stream", OutputKey: "tls.handshake_avg_ms", Description: "Average TLS handshake time"},
+		{ID: "SPEED_DOWNLOAD_TRUNCATED", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "http_speed", OutputKey: "transfer.download_truncated", Description: "Download stopped at the byte budget"},
 		{ID: "UDP_CONNECTIVITY", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "udp_packet", OutputKey: "udp.connectivity", Description: "UDP request succeeded"},
 		{ID: "UDP_RTT", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "udp_packet", OutputKey: "udp.rtt_ms", Description: "UDP request/response RTT"},
 		{ID: "UDP_RESPONSE_BYTES", Version: "1", Unit: "bytes", Kind: measurement.ValueKindFloat, MacroID: "udp_packet", OutputKey: "udp.response_bytes", Description: "UDP response size"},
 		{ID: "STUN_BINDING_SUCCESS", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "udp_packet", OutputKey: "stun.binding_success", Description: "STUN binding success"},
 		{ID: "STUN_MAPPED_ADDR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.mapped_addr", Description: "STUN XOR-MAPPED-ADDRESS"},
+		{ID: "STUN_MAPPING_BEHAVIOR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.mapping_behavior", Description: "RFC 5780 NAT mapping behavior"},
+		{ID: "STUN_FILTERING_BEHAVIOR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.filtering_behavior", Description: "RFC 5780 NAT filtering behavior"},
+		{ID: "STUN_NAT_TYPE", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_type", Description: "NAT type; unknown when conditions are insufficient"},
+		{ID: "STUN_NAT_UNKNOWN_REASON", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_unknown_reason", Description: "Why the NAT type could not be determined"},
 		{ID: "GEOIP_COUNTRY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.country", Description: "GeoIP country"},
 		{ID: "GEOIP_ISP", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.isp", Description: "GeoIP ISP"},
 		{ID: "GEOIP_ASN", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.asn", Description: "GeoIP ASN"},
@@ -61,13 +74,24 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "GEOIP_IPV6", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "geoip", OutputKey: "geoip.ipv6", Description: "GeoIP address is IPv6"},
 		{ID: "GEOIP_ENTRY_IP", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.entry_ip", Description: "Entry IP supplied by engine/probe"},
 		{ID: "GEOIP_EXIT_IP", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.exit_ip", Description: "Exit IP observed through node"},
+		{ID: "GEOIP_REGION", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.region", Description: "GeoIP region"},
+		{ID: "GEOIP_CITY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.city", Description: "GeoIP city"},
+		{ID: "GEOIP_ASN_ORG", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.asn_org", Description: "GeoIP ASN organization"},
 		{ID: "IPSTACK_IPV4", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.ipv4", Description: "IPv4 reachability"},
 		{ID: "IPSTACK_IPV6", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.ipv6", Description: "IPv6 reachability"},
 		{ID: "IPSTACK_PREFER_IPV6", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.prefer_ipv6", Description: "IPv6-only preference"},
 		{ID: "SCRIPT_RESULT", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "script_measure", OutputKey: "script.result", Description: "Custom script result"},
 	}
-	for _, matrix := range matrices {
-		if err := r.RegisterMatrix(matrix); err != nil {
+	for i := range matrices {
+		if matrices[i].RequiredCapability == "" {
+			switch matrices[i].MacroID {
+			case "http_stream", "http_speed", "ip_stack":
+				matrices[i].RequiredCapability = "stream"
+			case "udp_packet":
+				matrices[i].RequiredCapability = "packet"
+			}
+		}
+		if err := r.RegisterMatrix(matrices[i]); err != nil {
 			return nil, err
 		}
 	}

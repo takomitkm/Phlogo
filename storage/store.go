@@ -11,32 +11,45 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/takomitkm/Phlogo/domain"
 )
 
 // RunRecord is one matrix measurement result.
 type RunRecord struct {
-	ID         string         `json:"id"`
-	TaskID     string         `json:"task_id"`
-	NodeID     string         `json:"node_id"`
-	MatrixID   string         `json:"matrix_id"`
-	Generation uint64         `json:"generation"`
-	Value      any            `json:"value,omitempty"`
-	Error      string         `json:"error,omitempty"`
-	Timestamp  time.Time      `json:"timestamp"`
-	Metadata   map[string]any `json:"metadata,omitempty"`
+	ID           string            `json:"id"`
+	TaskID       string            `json:"task_id"`
+	NodeID       string            `json:"node_id"`
+	PathID       string            `json:"path_id,omitempty"`
+	PathRevision string            `json:"path_revision,omitempty"`
+	MatrixID     string            `json:"matrix_id"`
+	Generation   uint64            `json:"generation"`
+	Value        any               `json:"value,omitempty"`
+	Error        string            `json:"error,omitempty"`
+	State        string            `json:"state,omitempty"`
+	Confidence   float64           `json:"confidence,omitempty"`
+	ValidUntil   time.Time         `json:"valid_until,omitempty"`
+	Timestamp    time.Time         `json:"timestamp"`
+	Provenance   domain.Provenance `json:"provenance,omitempty"`
+	Metadata     map[string]any    `json:"metadata,omitempty"`
 }
 
 // Store is a local measurement history store.
 type Store struct {
-	mu     sync.Mutex
-	path   string
-	data   storeData
-	maxAge time.Duration
-	maxN   int
+	mu        sync.Mutex
+	path      string
+	data      storeData
+	maxAge    time.Duration
+	maxN      int
+	auxMaxAge time.Duration
+	recMaxN   int
 }
 
 type storeData struct {
-	Runs []RunRecord `json:"runs"`
+	Runs            []RunRecord            `json:"runs"`
+	Paths           []PathRecord           `json:"paths,omitempty"`
+	Recommendations []RecommendationRecord `json:"recommendations,omitempty"`
+	Feedback        []FeedbackRecord       `json:"feedback,omitempty"`
 }
 
 // Open opens or creates a store. maxAge<=0 disables age pruning; maxN<=0
@@ -62,8 +75,8 @@ func Open(path string, maxAge time.Duration, maxN int) (*Store, error) {
 
 // Save appends a record and persists the store atomically.
 func (s *Store) Save(record RunRecord) error {
-	if record.NodeID == "" || record.MatrixID == "" {
-		return errors.New("storage: node and matrix are required")
+	if record.MatrixID == "" || (record.NodeID == "" && record.PathID == "") {
+		return errors.New("storage: a matrix and a node or path id are required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()

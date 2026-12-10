@@ -1,5 +1,6 @@
 // Package netmacro implements real local measurement macros using stdlib net/http.
-// It never imports a proxy engine; callers provide DialStream/DialPacket factories.
+// It never imports a proxy engine; callers provide DialStream/DialPacket factories
+// that route traffic through the intended path.
 package netmacro
 
 import (
@@ -11,6 +12,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"sort"
 	"strings"
 	"sync"
@@ -19,7 +21,9 @@ import (
 	"github.com/takomitkm/Phlogo/measurement"
 )
 
-// HTTPMacro measures connection setup, HTTP status and real response bytes.
+// HTTPMacro measures connection setup, HTTP status, TTFB and real response bytes.
+// Partial failures are reported as a loss rate; a failed probe is never replaced
+// by a fabricated latency.
 type HTTPMacro struct{}
 
 func (HTTPMacro) ID() string { return "http_stream" }
@@ -31,6 +35,12 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 	if url == "" {
 		return out, errors.New("netmacro: url is required")
 	}
+	if in.Guard != nil {
+		if err := in.Guard.CheckURL(ctx, url); err != nil {
+			out.Errors["http"] = err.Error()
+			return out, nil
+		}
+	}
 	client, recorder, err := httpClientFromInput(in, params)
 	if err != nil {
 		return out, err
@@ -39,51 +49,122 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 	if repeats < 1 {
 		repeats = 1
 	}
+	maxRepeats := intFrom(params, "max_repeats", 10)
+	if maxRepeats > 0 && repeats > maxRepeats {
+		repeats = maxRepeats
+	}
 	rtts := make([]float64, 0, repeats)
+	connTimes := make([]float64, 0, repeats)
+	ttfb := make([]float64, 0, repeats)
+	tlsHandshakes := make([]float64, 0, repeats)
 	statuses := make([]float64, 0, repeats)
+	failures := 0
+	lastErr := ""
 	for i := 0; i < repeats; i++ {
+		if ctx.Err() != nil {
+			break
+		}
 		start := time.Now()
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			out.Errors["http"] = err.Error()
 			return out, nil
 		}
-		resp, err := client.Do(req)
-		if err != nil {
-			out.Errors["http"] = err.Error()
-			return out, nil
+		var ttfbAt time.Time
+		var tlsDone time.Time
+		trace := &httptrace.ClientTrace{
+			GotFirstResponseByte: func() { ttfbAt = time.Now() },
+			TLSHandshakeDone:     func(tls.ConnectionState, error) { tlsDone = time.Now() },
 		}
-		_, _ = io.Copy(io.Discard, resp.Body)
+		resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+		if err != nil {
+			failures++
+			lastErr = err.Error()
+			continue
+		}
+		_, copyErr := io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
-		rtts = append(rtts, float64(time.Since(start).Microseconds())/1000.0)
+		if copyErr != nil {
+			failures++
+			lastErr = copyErr.Error()
+			continue
+		}
+		end := time.Now()
+		rtts = append(rtts, msSince(start, end))
 		statuses = append(statuses, float64(resp.StatusCode))
+		if !ttfbAt.IsZero() {
+			ttfb = append(ttfb, msSince(start, ttfbAt))
+		}
+		if !tlsDone.IsZero() {
+			tlsHandshakes = append(tlsHandshakes, msSince(start, tlsDone))
+		}
 	}
-	connTimes := recorder.snapshot()
+	// Dial times are recorded per connection attempt; keep only the attempts that
+	// belong to successful probes when the counts line up, otherwise all of them.
+	allConn := recorder.snapshot()
+	if len(allConn) >= len(rtts) {
+		connTimes = append(connTimes, allConn[len(allConn)-len(rtts):]...)
+	} else {
+		connTimes = append(connTimes, allConn...)
+	}
+	if len(rtts) == 0 {
+		if lastErr == "" {
+			if err := ctx.Err(); err != nil {
+				lastErr = err.Error()
+			} else {
+				lastErr = "no probe completed"
+			}
+		}
+		return out, fmt.Errorf("netmacro: all %d probes failed: %s", repeats, lastErr)
+	}
 	rttStats := stats(rtts)
-	connStats := stats(connTimes)
 	out.Values["rtt.avg_ms"] = rttStats.avg()
 	out.Values["rtt.max_ms"] = rttStats.max()
 	out.Values["rtt.total_ms"] = rttStats.total()
 	out.Values["rtt.sd_ms"] = rttStats.sd()
-	out.Values["connect.avg_ms"] = connStats.avg()
-	out.Values["connect.max_ms"] = connStats.max()
-	out.Values["connect.total_ms"] = connStats.total()
-	out.Values["connect.sd_ms"] = connStats.sd()
-	if len(statuses) > 0 {
-		out.Values["http.status"] = statuses[len(statuses)-1]
-		success := 0.0
-		for _, s := range statuses {
-			if s >= 200 && s < 400 {
-				success++
-			}
+	out.Values["rtt.p50_ms"] = rttStats.percentile(0.50)
+	out.Values["rtt.p95_ms"] = rttStats.percentile(0.95)
+	out.Values["rtt.jitter_ms"] = jitter(rtts)
+	out.Values["rtt.samples_ms"] = append([]float64(nil), rtts...)
+	if len(connTimes) > 0 {
+		connStats := stats(connTimes)
+		out.Values["connect.avg_ms"] = connStats.avg()
+		out.Values["connect.max_ms"] = connStats.max()
+		out.Values["connect.total_ms"] = connStats.total()
+		out.Values["connect.sd_ms"] = connStats.sd()
+		out.Values["connect.p50_ms"] = connStats.percentile(0.50)
+		out.Values["connect.p95_ms"] = connStats.percentile(0.95)
+		out.Values["connect.samples_ms"] = append([]float64(nil), connTimes...)
+	}
+	if len(ttfb) > 0 {
+		ttfbStats := stats(ttfb)
+		out.Values["ttfb.avg_ms"] = ttfbStats.avg()
+		out.Values["ttfb.p95_ms"] = ttfbStats.percentile(0.95)
+		out.Values["ttfb.samples_ms"] = append([]float64(nil), ttfb...)
+	}
+	if len(tlsHandshakes) > 0 {
+		tlsStats := stats(tlsHandshakes)
+		out.Values["tls.handshake_avg_ms"] = tlsStats.avg()
+	}
+	out.Values["http.status"] = statuses[len(statuses)-1]
+	success := 0.0
+	for _, s := range statuses {
+		if s >= 200 && s < 400 {
+			success++
 		}
-		out.Values["http.success_rate"] = success / float64(len(statuses))
-		out.Values["http.failure_rate"] = 1 - success/float64(len(statuses))
+	}
+	out.Values["http.success_rate"] = success / float64(repeats)
+	out.Values["http.failure_rate"] = float64(repeats-len(rtts)) / float64(repeats)
+	out.Values["http.loss_rate"] = float64(repeats-len(rtts)) / float64(repeats)
+	if failures > 0 {
+		out.Errors["http"] = fmt.Sprintf("%d/%d probes failed: %s", failures, repeats, lastErr)
 	}
 	return out, nil
 }
 
-// SpeedMacro performs real download/upload byte transfers over HTTP.
+// SpeedMacro performs real download/upload byte transfers over HTTP with hard
+// byte and duration limits. Reaching the byte cap truncates the transfer and is
+// reported, never hidden.
 type SpeedMacro struct{}
 
 func (SpeedMacro) ID() string { return "http_speed" }
@@ -92,53 +173,108 @@ func (SpeedMacro) Execute(ctx context.Context, in measurement.MacroInput) (measu
 	out := measurement.MacroOutput{Values: map[string]any{}, Errors: map[string]string{}}
 	downloadURL, _ := in.Params["download_url"].(string)
 	uploadURL, _ := in.Params["upload_url"].(string)
+	if in.Guard != nil {
+		for _, u := range []string{downloadURL, uploadURL} {
+			if u == "" {
+				continue
+			}
+			if err := in.Guard.CheckURL(ctx, u); err != nil {
+				out.Errors["speed"] = err.Error()
+				return out, nil
+			}
+		}
+	}
 	client, _, err := httpClientFromInput(in, in.Params)
 	if err != nil {
 		return out, err
 	}
+	maxBytes := int64From(in.Params, "max_bytes", 256*1024)
+	if maxBytes < 1 {
+		maxBytes = 256 * 1024
+	}
+	maxDuration := time.Duration(intFrom(in.Params, "max_duration_ms", 4000)) * time.Millisecond
+	if maxDuration <= 0 {
+		maxDuration = 4 * time.Second
+	}
 	if downloadURL != "" {
+		runCtx, cancel := context.WithTimeout(ctx, maxDuration)
 		start := time.Now()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+		req, _ := http.NewRequestWithContext(runCtx, http.MethodGet, downloadURL, nil)
 		resp, err := client.Do(req)
 		if err != nil {
+			cancel()
 			out.Errors["download"] = err.Error()
 		} else {
-			bytes, buckets, err := readWithBuckets(ctx, resp.Body)
+			if in.Budget != nil {
+				if err := in.Budget.Acquire(in.PathID, maxBytes); err != nil {
+					_ = resp.Body.Close()
+					cancel()
+					out.Errors["download"] = err.Error()
+					return out, nil
+				}
+			}
+			bytesRead, buckets, truncated, readErr := readWithBuckets(resp.Body, maxBytes)
 			_ = resp.Body.Close()
-			if err != nil {
-				out.Errors["download"] = err.Error()
+			cancel()
+			if in.Budget != nil {
+				if unused := maxBytes - bytesRead; unused > 0 {
+					in.Budget.Release(in.PathID, unused)
+				}
+			}
+			if readErr != nil {
+				out.Errors["download"] = readErr.Error()
 			} else {
 				secs := time.Since(start).Seconds()
 				if secs <= 0 {
 					secs = 1e-9
 				}
-				out.Values["speed.download_avg_bps"] = float64(bytes) / secs
+				out.Values["speed.download_avg_bps"] = float64(bytesRead) / secs
 				out.Values["speed.download_max_bps"] = maxFloat(buckets)
 				out.Values["speed.download_per_second"] = buckets
-				out.Values["transfer.download_bytes"] = float64(bytes)
+				out.Values["transfer.download_bytes"] = float64(bytesRead)
 				out.Values["duration.download_ms"] = secs * 1000
+				out.Values["transfer.download_truncated"] = truncated
+				out.Values["transfer.download_byte_limit"] = float64(maxBytes)
 			}
 		}
 	}
-	if uploadURL != "" {
-		payloadBytes := intFrom(in.Params, "upload_bytes", 64*1024)
-		payload := strings.Repeat("p", payloadBytes)
+	if uploadURL != "" && ctx.Err() == nil {
+		payloadBytes := int64From(in.Params, "upload_bytes", 64*1024)
+		if payloadBytes > maxBytes {
+			payloadBytes = maxBytes
+		}
+		if payloadBytes < 1 {
+			payloadBytes = 1
+		}
+		if in.Budget != nil {
+			if err := in.Budget.Acquire(in.PathID, payloadBytes); err != nil {
+				out.Errors["upload"] = err.Error()
+				return out, nil
+			}
+		}
+		payload := strings.Repeat("p", int(payloadBytes))
+		runCtx, cancel := context.WithTimeout(ctx, maxDuration)
 		start := time.Now()
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, uploadURL, strings.NewReader(payload))
+		req, _ := http.NewRequestWithContext(runCtx, http.MethodPost, uploadURL, strings.NewReader(payload))
 		resp, err := client.Do(req)
 		if err != nil {
+			cancel()
+			if in.Budget != nil {
+				in.Budget.Release(in.PathID, payloadBytes)
+			}
 			out.Errors["upload"] = err.Error()
 		} else {
 			_, _ = io.Copy(io.Discard, resp.Body)
 			_ = resp.Body.Close()
+			cancel()
 			secs := time.Since(start).Seconds()
 			if secs <= 0 {
 				secs = 1e-9
 			}
-			out.Values["speed.upload_avg_bps"] = float64(len(payload)) / secs
-			out.Values["speed.upload_max_bps"] = float64(len(payload)) / secs
-			out.Values["speed.upload_per_second"] = []float64{float64(len(payload)) / secs}
-			out.Values["transfer.upload_bytes"] = float64(len(payload))
+			out.Values["speed.upload_avg_bps"] = float64(payloadBytes) / secs
+			out.Values["speed.upload_max_bps"] = float64(payloadBytes) / secs
+			out.Values["speed.upload_per_second"] = []float64{float64(payloadBytes) / secs}
+			out.Values["transfer.upload_bytes"] = float64(payloadBytes)
 			out.Values["duration.upload_ms"] = secs * 1000
 		}
 	}
@@ -148,60 +284,93 @@ func (SpeedMacro) Execute(ctx context.Context, in measurement.MacroInput) (measu
 	return out, nil
 }
 
-// UDPMacro performs a real UDP request/response and optional STUN binding.
-// It returns raw NAT observations, never a guessed NAT type.
+// UDPMacro performs a real UDP request/response and optional STUN binding. It
+// returns raw NAT observations and only reports a NAT type when the measurements
+// are sufficient to determine it.
 type UDPMacro struct{}
 
 func (UDPMacro) ID() string { return "udp_packet" }
 
 func (UDPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measurement.MacroOutput, error) {
 	out := measurement.MacroOutput{Values: map[string]any{}, Errors: map[string]string{}}
-	if in.DialPacket == nil {
-		return out, errors.New("netmacro: packet dialer unavailable")
+	target, _ := in.Params["udp_target"].(string)
+	primary, _ := in.Params["stun_primary"].(string)
+	alt, _ := in.Params["stun_alt"].(string)
+	mode, _ := in.Params["udp_mode"].(string)
+	if mode == "stun_nat" && primary != "" {
+		return udpSTUNNAT(ctx, in, primary, alt, out)
 	}
-	conn, err := in.DialPacket(ctx)
+	if target == "" && primary != "" {
+		target = primary
+		mode = "stun"
+	}
+	if target == "" {
+		return out, errors.New("netmacro: udp_target is required")
+	}
+	if in.Guard != nil {
+		host, _, err := net.SplitHostPort(target)
+		if err == nil {
+			if _, err := in.Guard.Resolve(ctx, host); err != nil {
+				out.Errors["udp.guard"] = err.Error()
+				return out, nil
+			}
+		}
+	}
+	conn, connected, err := packetConnFor(ctx, in, target)
 	if err != nil {
 		out.Errors["udp.connect"] = err.Error()
 		return out, nil
 	}
 	defer conn.Close()
-	target, _ := in.Params["udp_target"].(string)
-	if target == "" {
-		return out, errors.New("netmacro: udp_target is required")
-	}
 	addr, err := net.ResolveUDPAddr("udp", target)
 	if err != nil {
 		out.Errors["udp.resolve"] = err.Error()
 		return out, nil
 	}
 	payload := []byte("PHLOGO-UDP-PROBE")
-	if mode, _ := in.Params["udp_mode"].(string); mode == "stun" {
-		payload = stunBindingRequest()
+	if mode == "stun" {
+		payload = stunBindingRequest(randomTxID())
 	}
 	start := time.Now()
-	if _, err := conn.WriteTo(payload, addr); err != nil {
-		out.Errors["udp.write"] = err.Error()
-		return out, nil
+	timeout := time.Duration(intFrom(in.Params, "udp_timeout_ms", 1500)) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 1500 * time.Millisecond
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(time.Duration(intFrom(in.Params, "udp_timeout_ms", 1500)) * time.Millisecond))
+	_ = conn.SetReadDeadline(time.Now().Add(timeout))
 	buf := make([]byte, 2048)
-	n, remote, err := conn.ReadFrom(buf)
+	var n int
+	var remote net.Addr
+	if connected {
+		rw, ok := conn.(net.Conn)
+		if !ok {
+			out.Errors["udp.connect"] = "netmacro: connected packet dialer does not implement net.Conn"
+			return out, nil
+		}
+		if _, err = rw.Write(payload); err != nil {
+			out.Errors["udp.write"] = err.Error()
+			return out, nil
+		}
+		n, err = rw.Read(buf)
+	} else {
+		if _, err = conn.WriteTo(payload, addr); err != nil {
+			out.Errors["udp.write"] = err.Error()
+			return out, nil
+		}
+		n, remote, err = conn.ReadFrom(buf)
+	}
 	if err != nil {
 		out.Values["udp.connectivity"] = false
 		out.Errors["udp.read"] = err.Error()
 		return out, nil
 	}
 	out.Values["udp.connectivity"] = true
-	out.Values["udp.rtt_ms"] = float64(time.Since(start).Microseconds()) / 1000.0
+	out.Values["udp.rtt_ms"] = msSince(start, time.Now())
 	out.Values["udp.response_bytes"] = float64(n)
 	if remote != nil {
 		out.Values["udp.remote_addr"] = remote.String()
 	}
-	if ok, _ := parseSTUNBindingSuccess(buf[:n]); ok {
-		out.Values["stun.binding_success"] = true
-		if mapped, err := stunMappedAddress(buf[:n]); err == nil && mapped != nil {
-			out.Values["stun.mapped_addr"] = mapped.String()
-		}
+	if mode == "stun" {
+		applySTUNResponse(out, buf[:n])
 	}
 	return out, nil
 }
@@ -235,8 +404,11 @@ func (g GeoIPMacro) Execute(ctx context.Context, in measurement.MacroInput) (mea
 		return out, nil
 	}
 	out.Values["geoip.country"] = info.Country
+	out.Values["geoip.region"] = info.Region
+	out.Values["geoip.city"] = info.City
 	out.Values["geoip.isp"] = info.ISP
 	out.Values["geoip.asn"] = info.ASN
+	out.Values["geoip.asn_org"] = info.ASNOrg
 	out.Values["geoip.timezone"] = info.Timezone
 	out.Values["geoip.ipv6"] = info.IPv6
 	out.Values["geoip.exit_ip"] = ip
@@ -246,7 +418,8 @@ func (g GeoIPMacro) Execute(ctx context.Context, in measurement.MacroInput) (mea
 	return out, nil
 }
 
-// IPStackMacro compares IPv4/IPv6 reachability from supplied probe results.
+// IPStackMacro compares IPv4/IPv6 reachability from supplied probes. A local
+// stack result must not be presented as the exit's IPv6 capability.
 type IPStackMacro struct{}
 
 func (IPStackMacro) ID() string { return "ip_stack" }
@@ -254,14 +427,29 @@ func (IPStackMacro) ID() string { return "ip_stack" }
 func (IPStackMacro) Execute(ctx context.Context, in measurement.MacroInput) (measurement.MacroOutput, error) {
 	out := measurement.MacroOutput{Values: map[string]any{}, Errors: map[string]string{}}
 	v4, v6 := false, false
-	if in.DialNetwork != nil {
-		if conn, err := in.DialNetwork(ctx, "tcp4"); err == nil {
-			v4 = true
-			_ = conn.Close()
-		}
-		if conn, err := in.DialNetwork(ctx, "tcp6"); err == nil {
-			v6 = true
-			_ = conn.Close()
+	measured := false
+	if in.DialNetwork != nil || in.DialStreamAddr != nil {
+		for _, family := range []string{"tcp4", "tcp6"} {
+			var conn net.Conn
+			var err error
+			if in.DialNetwork != nil {
+				conn, err = in.DialNetwork(ctx, family)
+			} else {
+				hostPort, _ := in.Params["stack_target"].(string)
+				if hostPort == "" {
+					hostPort = in.Endpoint
+				}
+				conn, err = in.DialStreamAddr(ctx, family, hostPort)
+			}
+			if err == nil {
+				_ = conn.Close()
+				if family == "tcp4" {
+					v4 = true
+				} else {
+					v6 = true
+				}
+				measured = true
+			}
 		}
 	} else {
 		var ok4, ok6 bool
@@ -270,6 +458,10 @@ func (IPStackMacro) Execute(ctx context.Context, in measurement.MacroInput) (mea
 		if !ok4 || !ok6 {
 			return out, errors.New("netmacro: ipv4_ok/ipv6_ok or DialNetwork required")
 		}
+		measured = true
+	}
+	if !measured {
+		return out, errors.New("netmacro: ip stack probe did not run")
 	}
 	out.Values["ipstack.ipv4"] = v4
 	out.Values["ipstack.ipv6"] = v6
@@ -284,7 +476,7 @@ type dialRecorder struct {
 
 func (d *dialRecorder) record(start time.Time) {
 	d.mu.Lock()
-	d.times = append(d.times, float64(time.Since(start).Microseconds())/1000.0)
+	d.times = append(d.times, msSince(start, time.Now()))
 	d.mu.Unlock()
 }
 
@@ -295,14 +487,20 @@ func (d *dialRecorder) snapshot() []float64 {
 }
 
 func httpClientFromInput(in measurement.MacroInput, params map[string]any) (*http.Client, *dialRecorder, error) {
-	if in.DialStream == nil {
+	if in.DialStream == nil && in.DialStreamAddr == nil {
 		return nil, nil, errors.New("netmacro: stream dialer unavailable")
 	}
 	rec := &dialRecorder{}
 	transport := &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			start := time.Now()
-			conn, err := in.DialStream(ctx)
+			var conn net.Conn
+			var err error
+			if in.DialStreamAddr != nil {
+				conn, err = in.DialStreamAddr(ctx, network, address)
+			} else {
+				conn, err = in.DialStream(ctx)
+			}
 			if err == nil {
 				rec.record(start)
 			}
@@ -311,8 +509,26 @@ func httpClientFromInput(in measurement.MacroInput, params map[string]any) (*htt
 		TLSClientConfig:   &tls.Config{ServerName: serverName(params)},
 		DisableKeepAlives: true,
 	}
-	client := &http.Client{Transport: transport, Timeout: time.Duration(intFrom(params, "timeout_ms", 5000)) * time.Millisecond}
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   time.Duration(intFrom(params, "timeout_ms", 5000)) * time.Millisecond,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 	return client, rec, nil
+}
+
+func packetConnFor(ctx context.Context, in measurement.MacroInput, target string) (net.PacketConn, bool, error) {
+	if in.DialPacketAddr != nil {
+		conn, err := in.DialPacketAddr(ctx, "udp", target)
+		return conn, true, err
+	}
+	if in.DialPacket != nil {
+		conn, err := in.DialPacket(ctx)
+		return conn, false, err
+	}
+	return nil, false, errors.New("netmacro: packet dialer unavailable")
 }
 
 func serverName(params map[string]any) string {
@@ -328,13 +544,19 @@ func serverName(params map[string]any) string {
 	return ""
 }
 
-func readWithBuckets(ctx context.Context, r io.Reader) (int64, []float64, error) {
+// readWithBuckets reads at most limit bytes, recording per-second byte counts.
+// It reports whether the byte cap truncated the transfer.
+func readWithBuckets(r io.Reader, limit int64) (int64, []float64, bool, error) {
 	buf := make([]byte, 32*1024)
 	var total int64
 	buckets := []float64{}
 	start := time.Now()
+	reader := r
+	if limit > 0 {
+		reader = io.LimitReader(r, limit)
+	}
 	for {
-		n, err := r.Read(buf)
+		n, err := reader.Read(buf)
 		if n > 0 {
 			total += int64(n)
 			idx := int(time.Since(start).Seconds())
@@ -347,13 +569,11 @@ func readWithBuckets(ctx context.Context, r io.Reader) (int64, []float64, error)
 			break
 		}
 		if err != nil {
-			if ctx.Err() != nil {
-				return total, buckets, ctx.Err()
-			}
-			return total, buckets, err
+			return total, buckets, false, err
 		}
 	}
-	return total, buckets, nil
+	truncated := limit > 0 && total >= limit
+	return total, buckets, truncated, nil
 }
 
 func maxFloat(v []float64) float64 {
@@ -374,6 +594,34 @@ func intFrom(m map[string]any, key string, def int) int {
 		return int(v)
 	}
 	return def
+}
+
+func int64From(m map[string]any, key string, def int64) int64 {
+	if v, ok := m[key].(int64); ok {
+		return v
+	}
+	if v, ok := m[key].(int); ok {
+		return int64(v)
+	}
+	if v, ok := m[key].(float64); ok {
+		return int64(v)
+	}
+	return def
+}
+
+func msSince(start, end time.Time) float64 {
+	return float64(end.Sub(start).Microseconds()) / 1000.0
+}
+
+func jitter(values []float64) float64 {
+	if len(values) < 2 {
+		return 0
+	}
+	var sum float64
+	for i := 1; i < len(values); i++ {
+		sum += math.Abs(values[i] - values[i-1])
+	}
+	return sum / float64(len(values)-1)
 }
 
 type sampleStats struct{ values []float64 }
@@ -417,6 +665,19 @@ func (s sampleStats) sd() float64 {
 	}
 	return math.Sqrt(sum / float64(len(s.values)-1))
 }
+func (s sampleStats) percentile(p float64) float64 {
+	if len(s.values) == 0 {
+		return 0
+	}
+	rank := int(math.Ceil(p*float64(len(s.values)))) - 1
+	if rank < 0 {
+		rank = 0
+	}
+	if rank >= len(s.values) {
+		rank = len(s.values) - 1
+	}
+	return s.values[rank]
+}
 
 // Compile-time interface checks.
 var (
@@ -426,46 +687,3 @@ var (
 	_ measurement.MacroExecutor = GeoIPMacro{}
 	_ measurement.MacroExecutor = IPStackMacro{}
 )
-
-func stunBindingRequest() []byte {
-	return []byte{0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xa4, 0x42, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c}
-}
-
-func parseSTUNBindingSuccess(b []byte) (bool, error) {
-	if len(b) < 20 || b[0] != 0x01 || b[1] != 0x01 {
-		return false, errors.New("not a STUN binding success response")
-	}
-	return true, nil
-}
-
-func stunMappedAddress(b []byte) (net.Addr, error) {
-	length := int(b[2])<<8 | int(b[3])
-	for pos := 20; pos+4 <= 20+length && pos+4 <= len(b); {
-		attrType := int(b[pos])<<8 | int(b[pos+1])
-		attrLen := int(b[pos+2])<<8 | int(b[pos+3])
-		if pos+4+attrLen > len(b) {
-			break
-		}
-		if attrType == 0x0020 && attrLen >= 8 {
-			body := b[pos+4 : pos+4+attrLen]
-			port := (int(body[2])<<8 | int(body[3])) ^ 0x2112
-			ip := net.IP(append([]byte(nil), body[4:8]...))
-			for i := range ip {
-				ip[i] ^= []byte{0x21, 0x12, 0xa4, 0x42}[i]
-			}
-			return &net.UDPAddr{IP: ip, Port: port}, nil
-		}
-		if attrType == 0x0001 && attrLen >= 8 {
-			body := b[pos+4 : pos+4+attrLen]
-			port := int(body[2])<<8 | int(body[3])
-			return &net.UDPAddr{IP: net.IP(append([]byte(nil), body[4:8]...)), Port: port}, nil
-		}
-		pos += 4 + attrLen
-		if rem := attrLen % 4; rem != 0 {
-			pos += 4 - rem
-		}
-	}
-	return nil, errors.New("no mapped address attribute")
-}
-
-var _ = fmt.Sprintf

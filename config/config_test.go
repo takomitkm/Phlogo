@@ -31,3 +31,43 @@ func TestInvalidConfigRejected(t *testing.T) {
 		t.Fatalf("invalid scheduler limit must fail")
 	}
 }
+
+func TestSecurityPolicyFromConfig(t *testing.T) {
+	cfg := Default()
+	if cfg.Security.Policy().AllowLoopback {
+		t.Fatal("loopback must be denied by default")
+	}
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"storage":{"path":"x.json"},"security":{"allow_loopback":true,"allowed_hosts":[".example.com"]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := loaded.Security.Policy()
+	if !p.AllowLoopback || len(p.AllowedHosts) != 1 {
+		t.Fatalf("policy = %+v", p)
+	}
+	if len(p.DeniedCIDRs) == 0 {
+		t.Fatal("default metadata CIDRs must survive a partial security block")
+	}
+}
+
+func TestInvalidBudgetAndDecisionRejected(t *testing.T) {
+	cfg := Default()
+	cfg.Budget.DayBytes = -1
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("negative budget must fail")
+	}
+	cfg = Default()
+	cfg.Decision.SwitchMargin = 1.5
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("out-of-range switch margin must fail")
+	}
+	cfg = Default()
+	cfg.Scheduler.HeavyLimit = cfg.Scheduler.GlobalLimit + 1
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("heavy limit above global must fail")
+	}
+}
