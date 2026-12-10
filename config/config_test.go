@@ -1,0 +1,33 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestDefaultsAndLoad(t *testing.T) {
+	cfg := Default()
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(path, []byte(`{"storage":{"path":"x.json"},"scheduler":{"global_limit":2,"per_node_limit":1},"measurement":{"timeout_seconds":3},"selection":{"confirmations":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.Storage.Path != "x.json" || loaded.Scheduler.GlobalLimit != 2 || loaded.Selection.Confirmations != 1 {
+		t.Fatalf("loaded = %+v", loaded)
+	}
+}
+
+func TestInvalidConfigRejected(t *testing.T) {
+	cfg := Default()
+	cfg.Scheduler.GlobalLimit = 0
+	if err := cfg.Validate(); err == nil {
+		t.Fatalf("invalid scheduler limit must fail")
+	}
+}

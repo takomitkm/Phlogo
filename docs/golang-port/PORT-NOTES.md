@@ -1,3 +1,5 @@
+> **Historical record:** this document describes the earlier Rust→Go language port. The current architecture is documented in [`docs/architecture/`](../architecture/README.md).
+
 # Golang port notes — language-only rewrite of the trimmed core
 
 Date: 2026-12-10

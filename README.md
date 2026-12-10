@@ -1,58 +1,63 @@
 <p align="center">
-  <img src="assets/phlogo.png" alt="PhlogoGnosis" width="480">
+  <img src="assets/phlogo.png" alt="Phlogo" width="480">
 </p>
 
-# PhlogoGnosis
+# Phlogo
 
-> **Universal Network Path Measurement and Optimization Backend** — Go core.
+> **Universal Proxy Measurement & Path Selection Core**
 >
-> The trimmed core is implemented in Go. The same design was previously implemented in
-> Rust on the `rust-core` branch; the legacy full product lives on `archive`.
+> Phlogo is an engine-independent core for proxy network measurement, scoring
+> and path selection. Proxy engines (Mihomo, Xray, sing-box, …) are future
+> adapters; this repository contains **Core only**.
 
-## Branches
+## Architecture
 
-| Branch | Content | Status |
-|---|---|---|
-| `main` | Go rewrite of the trimmed core | active |
-| `rust-core` | Rust implementation of the same trimmed design (`97a7bcd`) | frozen / read-only |
-| `archive` | legacy full subscription product (`24dcf50`) | frozen / read-only |
+- **Engine Contract** — small optional interfaces in `engine/`; no engine import.
+- **Domain** — Phlogo-owned node identity, catalog snapshots, generations,
+  optimization targets (`domain/`).
+- **Measurement** — Matrix/Macro definitions and real local executors
+  (`measurement/`, `measurement/netmacro`, `measurement/scriptmacro`).
+- **Scheduler** — concurrency budgets, retries, cancellation, progress,
+  generation checks (`scheduler/`).
+- **Storage** — lightweight local JSON measurement history (`storage/`).
+- **Scoring / Selection** — audited `ewma-v1` baseline + multi-metric scoring,
+  hard filters and hysteresis (`scoring/`, `selection/`).
+- **Config / Observability** — `config/`, `observability/`.
 
-The Go rewrite changes **language only**: component boundaries, data models, protocol
-bytes, security rules and tests match `rust-core`. It does not reintroduce the legacy
-product design (admin API, worker, subscription distribution, PostgreSQL schema).
-
-## Workspace
-
-| Package | Role |
-|---|---|
-| `checker-miaospeed/` | Optional MiaoSpeed WebSocket adapter (protocol golden, result mapping) |
-| `domain/` | Normalized proxy-node model + identity fingerprint (optional adapter model) |
-| `fetch/` | Controlled HTTP fetch + SSRF guard (blocked ranges, DNS pinning, redirects) |
-| `filter/` | Typed Filter-AST parser/evaluator (allowlists, depth/count limits) |
-| `observability/` | Structured logging + secret/DSN/URL redaction |
-| `payload-crypto/` | XChaCha20-Poly1305 symmetric AEAD for credential storage at rest |
-| `scoring/` | Pure `ewma-v1` scoring core (golden fixture; no database) |
-| `vproxy-adapter/` | Clash / sing-box / Base64 / URI proxy-config parser |
-
-No `apps/`, database, queue, migrations or deployment assets on `main`.
-
-## Verification
-
-```bash
-gofmt -l .            # must be empty
-go vet ./...
-go build ./...
-go test ./...
+```text
+adapter (future) ──implements──► engine/ contract
+                                     ▲
+domain ◄── measurement ◄── scheduler ◄── storage
+   ▲            ▲
+ scoring ◄── selection
 ```
 
-CI: `.github/workflows/go-verify.yml` runs these on GitHub Actions.
+## Current status
+
+This phase implements the Core and its contract. **No Mihomo, Xray, or sing-box
+adapter is implemented**, and no proxy configuration parser or MiaoSpeed
+WebSocket protocol is part of Core. Measurement executors are exercised with
+local fake engines/local test servers.
+
+## Verify
+
+```bash
+gofmt -l .
+go vet ./...
+go test ./...
+go test -race ./...
+go build ./...
+```
+
+GitHub Actions additionally runs a benchmark smoke and a short fuzz smoke
+(`.github/workflows/go-verify.yml`).
 
 ## Documentation
 
-- Go port mapping and behavior anchors: [`docs/golang-port/PORT-NOTES.md`](docs/golang-port/PORT-NOTES.md)
-- Rust trim audit (historical, describes `rust-core`): [`docs/refactor/`](docs/refactor/)
-- Legacy product docs: [`docs/archive/`](docs/archive/)
-- Third-party notes: [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)
+- [Architecture index](docs/architecture/README.md)
+- [Implementation report](docs/architecture/IMPLEMENTATION-REPORT.md)
+- [Third-party inventory](docs/THIRD_PARTY.md)
+- Historical records: [Rust trim](docs/refactor/) · [Rust→Go port](docs/golang-port/) · [Legacy product](docs/archive/)
 
 ## License
 

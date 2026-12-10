@@ -1,6 +1,6 @@
 name: Go verify
 
-# Go implementation verification for the PhlogoGnosis core.
+# Go implementation verification for the Phlogo Core.
 # Heavy checks run here (GitHub Actions); local checks are gofmt/vet/test.
 on:
   push:
@@ -13,9 +13,9 @@ env:
 
 jobs:
   verify:
-    name: gofmt + vet + build + test
+    name: gofmt + vet + build + tests + race
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,3 +30,9 @@ jobs:
         run: go build ./...
       - name: go test
         run: go test ./...
+      - name: go test race
+        run: go test -race ./...
+      - name: go benchmark smoke
+        run: go test -run '^$' -bench . -benchtime=1x ./...
+      - name: go fuzz smoke
+        run: go test -run '^$' -fuzz=FuzzComputeIdentity -fuzztime=3s ./domain

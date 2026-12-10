@@ -4,6 +4,8 @@
 
 归档日期：2026-12-10。裁剪基线：`archive` 分支（初始 HEAD `24dcf50`）。
 
+当前架构参见 [`docs/architecture/`](../architecture/README.md)。
+
 ## 目录
 
 | 路径 | 来源 | 归档原因 | 是否仍可参考 |
