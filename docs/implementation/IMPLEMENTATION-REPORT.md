@@ -1,7 +1,7 @@
 # Implementation Report
 
 > 状态：当前实现（含验收与偏差）
-> 证据基准：working tree 2026-12-11；功能 tip `70ee5f9`（Xray 适配器与决策补齐）
+> 证据基准：working tree 2026-12-11；功能 tip `b486181`（UDP burst + Xray 适配器）
 > 证据规则：每条结论可回指文件/函数或命令输出；未实现项显式标注。
 
 ## 0. Basic information
@@ -11,10 +11,12 @@
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
 - Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
   `a9401bd` (unified PhlogoGnosis rename), `b046512` (Mihomo E2E), `8254760`
-  (sing-box E2E), `70ee5f9` (Xray adapter, decision coverage, Xray E2E bundle).
-  All pushes were fast-forwards. CI runs `48608662642` (Go verify),
-  `48631578306` (E2E build including Xray) passed; earlier runs `48597695348`,
-  `48601815284`, `48601816561`, `48604707996`, `48610954317` also passed.
+  (sing-box E2E), `70ee5f9` (Xray adapter, decision coverage, Xray E2E bundle),
+  `b486181` (UDP burst measurement; final Actions bundle).
+  All pushes were fast-forwards. CI runs `48644809630` (Go verify) and
+  `48644841590` (E2E build including Xray) passed; earlier runs `48608662642`,
+  `48631578306`, `48597695348`, `48601815284`, `48601816561`, `48604707996`,
+  `48610954317` also passed.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
 - Package count: 24 (`go list ./... | wc -l`), including both adapters and agent.
@@ -330,11 +332,12 @@ v1.14.8) measured six paths. Direct egress `183.11.219.30`; proxy exits
 
 Xray was tested from the same sidecar's `v2ray` target. `-derive-xray` emits a
 runnable config with six per-node SOCKS measurement inbounds, a live SOCKS
-balancer (`phlogo-live`) and `RoutingService`; the school run (Actions bundle
-`70ee5f9`, Xray v26.11.9) measured six VLESS nodes, selected node-03, applied the
-balancer override and observed live egress `85.234.83.223`. Xray has no native
-Hysteria2 outbound in this path, so only VLESS URIs from the converter output are
-selected.
+balancer (`phlogo-live`) and `RoutingService`. The final school run used the
+Actions bundle for `b486181` (Xray v26.11.9): the general run measured six VLESS
+nodes and selected node-01 (`applied=true`, live exit `85.234.83.209`); the
+`game_udp` run measured six paths and selected node-06 (`applied=true`, live exit
+`23.237.50.28`). Xray has no native Hysteria2 outbound in this path, so only VLESS
+URIs from the converter output are selected.
 
 ## 23. Production selection replacement (Mihomo / sing-box / Xray)
 
@@ -351,12 +354,13 @@ migrated.
   node-02; live mixed-port egress `95.85.94.15` vs direct `183.11.219.30`.
 - sing-box v1.14.8 (converted with the old Sub-Store sidecar): six nodes; selected
   node-02; `applied=true`; `live_now` = node-02; live SOCKS egress `95.85.94.15`.
-- Xray v26.11.9 (same sidecar, `v2ray` target): six VLESS nodes; selected
-  node-03; `applied=true`; live exit `85.234.83.223`, matching the node-03
-  measurement exit.
-- Xray `game_udp` with STUN probes: six paths measured, node-05/node-06 only had
-  UDP reachability; selected node-05, `applied=true`, live exit `23.237.50.27`.
-  Nodes without UDP metrics were excluded explicitly.
+- Xray v26.11.9 (same sidecar, `v2ray` target, final Actions bundle `b486181`):
+  six VLESS nodes; general run selected node-01 (`applied=true`, live exit
+  `85.234.83.209`), matching its measurement exit.
+- Xray `game_udp` with STUN probes: six paths measured; in this subscription only
+  node-05/node-06 returned UDP traffic; selected node-06 (`applied=true`, live
+  exit `23.237.50.28`). Nodes without UDP metrics were excluded explicitly. An
+  earlier run selected node-05 (`23.237.50.27`), so the UDP pool is consistent.
 
 ## Acceptance matrix
 
@@ -398,7 +402,7 @@ migrated.
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
 | A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
 | A-36 other cores | Pass for sing-box + Xray | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`); Xray v26.11.9 via sidecar `v2ray` target (tool `70ee5f9`), six VLESS nodes and distinct exits |
-| A-37 selection replacement | Pass for Mihomo + sing-box + Xray | Agent tool `871f9e3`/`70ee5f9`: `applied=true`, live selection equals selected node, live egress matches; Xray evidence `xray-school-agent.out` / `xray-school-status.json` |
+| A-37 selection replacement | Pass for Mihomo + sing-box + Xray | Agent tool `871f9e3`/`b486181`: `applied=true`, live selection equals selected node, live egress matches; final Xray bundle evidence `final-xray-general.out` / `final-xray-gameudp.out`, UDP static evidence `xray-udp-evidence.json` |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
 

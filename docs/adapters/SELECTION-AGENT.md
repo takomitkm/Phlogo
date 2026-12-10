@@ -107,24 +107,23 @@ sing-box v1.14.8 (converted from the same real config), six nodes:
 - selected `node-02`; `status.json`: `applied=true`, `live_now` = same node;
 - live SOCKS egress through the live selector: `95.85.94.15`.
 
-Xray v26.11.9 (converted `v2ray` URI list, six VLESS nodes):
+Xray v26.11.9 (converted `v2ray` URI list, six VLESS nodes, final Actions bundle
+`b486181`):
 
-- selected `node-03`; `status.json`: `applied=true`, `live_exit` =
-  `85.234.83.223`, matching the selected node's measured exit;
-- the live balancer override was applied with `xray api bo`; the process was run
-  and stopped in one SSH session to avoid the Windows SSH job cleanup.
+- general run selected `node-01`; `status.json`: `applied=true`, `live_exit` =
+  `85.234.83.209`, matching the selected node's measured exit;
 - `game_udp` run with STUN probes (`stun.cloudflare.com:3478`, five UDP probes per
   path): all six paths measured; only `node-05`/`node-06` returned UDP traffic in
-  this subscription, and the policy selected `node-05` (`applied=true`, live exit
-  `23.237.50.27`). The other nodes were excluded for missing UDP metrics, not
+  this subscription, and the policy selected `node-06` (`applied=true`, live exit
+  `23.237.50.28`). The other nodes were excluded for missing UDP metrics, not
   silently ranked as zero. A static `phlogo-e2e` run recorded the same UDP
   measurements (`xray-udp-evidence.json`).
 
 Raw evidence: `$PHLOGO_WORK/evidence/e2e-school-agent-status.json`,
 `e2e-school-agent-live.txt`, `e2e-school-sb-agent-status.json`,
 `e2e-school-sb-agent-live.txt`, `e2e-school-sb-live-evidence.json`,
-`xray-school-agent.out`, `xray-school-status.json`,
-`xray-school-gameudp-agent.out`, `xray-school-gameudp-status.json`,
+`final-xray-general.out`, `final-xray-general-status.json`,
+`final-xray-gameudp.out`, `final-xray-gameudp-status.json`,
 `xray-udp-evidence.json`.
 Node names are kept only in local evidence; the repository records labels.
 

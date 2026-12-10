@@ -156,13 +156,13 @@ Clash API):
   the selected node's exit.
 
 Xray v26.11.9 (converter `v2ray` output → six per-node SOCKS inbounds + live
-SOCKS balancer + `RoutingService`):
+SOCKS balancer + `RoutingService`, final Actions bundle `b486181`):
 
-- six VLESS nodes measured; selected node-03; `applied=true`;
-- live SOCKS exit after the step: `85.234.83.223`, matching the selected node's
+- six VLESS nodes measured; general run selected node-01; `applied=true`;
+- live SOCKS exit after the step: `85.234.83.209`, matching the selected node's
   measured exit;
 - `game_udp` with STUN probes: only node-05/node-06 returned UDP traffic in this
-  subscription; selected node-05, `applied=true`, live exit `23.237.50.27`.
+  subscription; selected node-06, `applied=true`, live exit `23.237.50.28`.
 
 This is a real replacement of the managed Selector group's native choice: the
 host's own url-test/fallback group is no longer deciding for that group. For

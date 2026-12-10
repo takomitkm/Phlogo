@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
 > 状态：当前实现
-> 证据基准：working tree 2026-12-11（功能 tip `70ee5f9` + 后续文档/测试）
+> 证据基准：working tree 2026-12-11（功能 tip `b486181` + 后续文档/测试）
 
 This document separates what is present in the working tree from what is
 deferred. Every deferred item is a plan, not an implemented capability. Where a
