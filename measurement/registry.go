@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
 	"github.com/takomitkm/PhlogoGnosis/security"
 )
 
@@ -97,6 +98,12 @@ type MacroInput struct {
 	DialStreamAddr func(context.Context, string, string) (netConn, error)
 	// DialPacketAddr dials a UDP target address through this path.
 	DialPacketAddr func(context.Context, string, string) (packetConn, error)
+	// DialQUIC performs one QUIC handshake through this path via the host's
+	// injected QUIC stack. A nil value means the capability is unavailable and a
+	// QUIC macro must report Unsupported, never a fake success.
+	DialQUIC func(context.Context, engine.QUICProbeRequest) (engine.QUICHandshakeResult, error)
+	// DialPMTU performs one RFC 8899-style UDP payload probe through this path.
+	DialPMTU func(context.Context, engine.PMTUProbeRequest) (engine.PMTUProbeResult, error)
 	// Guard validates probe targets. A nil guard means the caller owns target
 	// policy validation (the scheduler and adapters always supply one).
 	Guard *security.Guard

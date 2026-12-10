@@ -545,7 +545,21 @@ func (s *Scheduler) buildRequest(job Job, nodeSnapshot domain.CatalogSnapshot, p
 				return packet.DialPathPacket(ctx, id, network, address)
 			}
 		}
-		if req.DialStreamAddr == nil && req.DialPacketAddr == nil {
+		if quic, ok := eng.(engine.PathQUICDialer); ok {
+			id := path.ID
+			req.DialQUIC = func(ctx context.Context, probe engine.QUICProbeRequest) (engine.QUICHandshakeResult, error) {
+				probe.PathID = id
+				return quic.DialPathQUIC(ctx, probe)
+			}
+		}
+		if pmtu, ok := eng.(engine.PMTUProber); ok {
+			id := path.ID
+			req.DialPMTU = func(ctx context.Context, probe engine.PMTUProbeRequest) (engine.PMTUProbeResult, error) {
+				probe.PathID = id
+				return pmtu.ProbePMTU(ctx, probe)
+			}
+		}
+		if req.DialStreamAddr == nil && req.DialPacketAddr == nil && req.DialQUIC == nil && req.DialPMTU == nil {
 			return req, engine.ErrCapabilityUnsupported
 		}
 		return req, nil
@@ -589,6 +603,15 @@ func pathCapabilities(path domain.PathInstance, eng engine.Engine) map[string]bo
 	}
 	if path.Capability("passive_telemetry") {
 		caps["passive_telemetry"] = true
+	}
+	if _, ok := eng.(engine.PathQUICDialer); ok {
+		caps["quic_probe"] = true
+	}
+	if _, ok := eng.(engine.PMTUProber); ok {
+		caps["pmtu"] = true
+	}
+	if eng != nil && eng.Capabilities().Has(engine.CapMultiHop) {
+		caps["multi_hop"] = true
 	}
 	return caps
 }

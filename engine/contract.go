@@ -285,6 +285,10 @@ type QUICHandshakeResult struct {
 	ZeroRTT           bool
 	Version           string
 	RetryReceived     bool
+	// WireBytes is the host-reported number of bytes sent/received for the
+	// handshake. Zero means the host does not report it; the caller then keeps the
+	// conservative reservation.
+	WireBytes int64
 }
 
 // PathQUICDialer is the host-injected QUIC handshake capability. A host that

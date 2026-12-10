@@ -3,7 +3,7 @@
 // Package stun_test contains the real IPv6 STUN deployment check. It is built
 // with -tags ipv6 and executed on a machine with a real IPv6 egress; the default
 // test suite never compiles or runs it.
-package stun_test
+package stun
 
 import (
 	"context"

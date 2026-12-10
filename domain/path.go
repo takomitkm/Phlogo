@@ -149,9 +149,41 @@ func ComputeHopIdentity(desc HopDescriptor) (HopIdentity, error) {
 	return HopIdentity{Hash: hex.EncodeToString(sum[:16]), Version: IdentityVersion1}, nil
 }
 
+// ComputeChainIdentity derives the stable identity of an ordered hop chain. It
+// hashes only the ordered role+hop-identity pairs, so display names, external
+// references and catalog ordering never change it. Reordering hops does change
+// it because the chain structure is different.
+func ComputeChainIdentity(hops []Hop) (string, error) {
+	if len(hops) == 0 {
+		return "", errors.New("domain: chain identity requires at least one hop")
+	}
+	type element struct {
+		Role     string `json:"role"`
+		Identity string `json:"identity"`
+	}
+	material := struct {
+		Kind     string    `json:"kind"`
+		Elements []element `json:"elements"`
+	}{Kind: "chain"}
+	for _, hop := range hops {
+		if !hop.Role.Valid() {
+			return "", fmt.Errorf("domain: invalid hop role %q", hop.Role)
+		}
+		if !hop.Identity.Valid() {
+			return "", errors.New("domain: hop identity missing")
+		}
+		material.Elements = append(material.Elements, element{Role: string(hop.Role), Identity: hop.Identity.Hash})
+	}
+	raw, err := json.Marshal(material)
+	if err != nil {
+		return "", fmt.Errorf("domain: marshal chain identity: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16]), nil
+}
+
 // ComputeEndpointIdentity computes the endpoint identity fingerprint.
-func ComputeEndpointIdentity(ep Endpoint) (EndpointID, error) {
-	if err := ep.Validate(); err != nil {
+func ComputeEndpointIdentity(ep Endpoint) (EndpointID, error) {	if err := ep.Validate(); err != nil {
 		return "", err
 	}
 	material := struct {
@@ -616,6 +648,11 @@ func NewPathInstance(t PathTemplate, target TargetScope, constraints PathConstra
 // Descriptor returns the structural descriptor of this instance.
 func (p PathInstance) Descriptor() PathDescriptor {
 	return PathDescriptor{Entry: p.Entry, Hops: p.Hops, Transport: p.Transport, Target: p.Target, Constraints: p.Constraints}
+}
+
+// ChainIdentity returns the stable identity of this path's ordered hop chain.
+func (p PathInstance) ChainIdentity() (string, error) {
+	return ComputeChainIdentity(p.Hops)
 }
 
 // Validate checks identity consistency and lifecycle invariants.

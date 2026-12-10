@@ -101,6 +101,18 @@ and explanations, never a replacement for active probes.
 | `TopN` | 3 | Recommended set size |
 | `DecisionTTL` | 60s | Recommendation validity |
 
+## Optional Pareto pre-filter
+
+`DecisionConfig.Pareto` (nil/disabled by default) can pre-filter dominated
+candidates on an explicit list of metrics+directions before the lexicographic
+ranking. A candidate is dominated only when another eligible candidate is no
+worse on every configured metric and strictly better on at least one. Candidates
+with any missing configured metric are never silently dropped. Dominated paths
+appear in `Recommendation.Excluded` with a domination reason. With the layer
+disabled, the pipeline is byte-for-byte the original lexicographic + hysteresis
+behavior. ML/training is a documented no-go until real labeled data exists; see
+`docs/evidence/10/`.
+
 ## Explanation fields
 
 Every `Recommendation` includes `PolicyID`, `Selected`, `Ranked`, `Exploration`,

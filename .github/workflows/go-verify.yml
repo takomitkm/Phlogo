@@ -46,3 +46,50 @@ jobs:
         run: go test -run '^$' -bench . -benchtime=1x ./...
       - name: go fuzz smoke
         run: go test -run '^$' -fuzz=FuzzComputeIdentity -fuzztime=3s ./domain
+
+  tagged:
+    name: build-tag tests (multihop, ipv6, pmtu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: multihop fake-dialer suite
+        run: go test -count=1 -tags multihop -v ./testing/multihop/...
+      - name: ipv6 STUN deployment check (skips without PHLOGO_STUN_V6)
+        run: go test -count=1 -tags ipv6 -v ./testing/stun/...
+      - name: pmtu deployment check (skips without PHLOGO_PMTU_TARGET)
+        run: go test -count=1 -tags pmtu -v ./testing/pmtu/...
+
+  windows-unit:
+    name: windows unit subset
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: pure unit packages
+        run: go test -count=1 ./domain/... ./engine/... ./config/... ./selection/... ./scoring/...
+
+  compile-only:
+    name: compile-only (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go build (compile-only, not a test gate)
+        run: go build ./...
