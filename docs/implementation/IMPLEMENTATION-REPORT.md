@@ -10,11 +10,11 @@
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
 - Functional end commit: `8254760` (Mihomo + sing-box real-proxy E2E harness and
-  Actions bundle); documentation tip at the time of writing: `940eeca`.
+  Actions bundle); documentation tip at the time of writing: `f7dc1aa`.
   Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
   `a9401bd` (unified PhlogoGnosis rename), `b046512` (Mihomo E2E), `8254760`
-  (sing-box E2E). All pushes were fast-forwards. CI runs `48608662642` (Go verify)
-  and `48608664538` (E2E build) passed on `8254760`; earlier runs `48597695348`,
+  (sing-box E2E). All pushes were fast-forwards. CI runs `48608662642` (Go verify), `48608664538` and `48610954317`
+  (E2E build, latest workflow) passed; earlier runs `48597695348`,
   `48601815284`, `48601816561`, `48604707996` also passed.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
