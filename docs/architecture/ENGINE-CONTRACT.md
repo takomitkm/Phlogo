@@ -12,6 +12,7 @@ interfaces; an adapter implements only what it can do.
 | `StreamDialer` | `DialStream(ctx, nodeID) (net.Conn, error)` | TCP/HTTP/speed/TLS measurements |
 | `PacketDialer` | `DialPacket(ctx, nodeID) (net.PacketConn, error)` | UDP/STUN measurements |
 | `ConfigRevision` | `ConfigRevision(ctx) (string, error)` | Change detection |
+| `TargetProvider` | `Targets(ctx) ([]domain.OptimizationTarget, error)` | Optimization targets |
 | `OptimizationSink` | `Current(ctx, targetID)`, `Apply(ctx, decision)` | Selection application |
 
 `ErrCapabilityUnsupported` is the only valid way to say an adapter does not

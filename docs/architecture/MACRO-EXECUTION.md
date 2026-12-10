@@ -33,7 +33,8 @@
 
 ## IP stack (`ip_stack`)
 
-- Consumes explicit IPv4/IPv6 probe results from the scheduler/adapters.
+- If the adapter implements `engine.NetworkStreamDialer`, the macro dials `tcp4` and `tcp6` through the node and records real success/failure.
+- If the adapter cannot select a family, callers may supply explicit `ipv4_ok`/`ipv6_ok` probe outcomes; otherwise the macro reports a configuration error.
 - It does not claim host IPv6 capability equals proxy exit IPv6 capability.
 
 ## Script (`script_measure`)
