@@ -11,3 +11,11 @@
 - 16:43 声明：正在写 `docs/refactor/_evidence/phase0-git-state.md`（Phase 0 证据）。
 - 16:43 声明：正在写 `docs/refactor/_evidence/execution-log.md`（本文件）。
 - 16:43 释放：以上三份文档写入完成，未改动任何源码、`Cargo.toml`、迁移或部署文件。
+
+### Phase 1
+
+- 16:55 声明：正在写 `docs/refactor/CURRENT-ARCHITECTURE.md`（Phase 1 架构文档）。
+- 16:56 声明：正在写 `docs/refactor/CODE-INVENTORY.md`（Phase 1 代码盘点）。
+- 16:57 声明：正在写 `docs/refactor/DEPENDENCY-GRAPH.md`（Phase 1 依赖图）。
+- 16:57 声明：正在写 `docs/refactor/_evidence/phase1-*.{json,txt,md}`（cargo metadata、cargo tree、环境变量清单等证据）。
+- 16:58 释放：Phase 1 文档与证据写入完成；未改动任何源码、`Cargo.toml`、迁移或部署文件。

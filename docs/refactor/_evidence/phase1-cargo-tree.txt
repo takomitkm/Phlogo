@@ -1,0 +1,462 @@
+api-contract v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\api-contract)
+├── serde v1.0.229
+│   ├── serde_core v1.0.229
+│   └── serde_derive v1.0.229 (proc-macro)
+│       ├── proc-macro2 v1.0.107
+│       ├── quote v1.0.47
+│       └── syn v3.0.10
+├── utoipa v5.5.0
+│   ├── indexmap v2.14.2
+│   │   ├── equivalent v1.0.3
+│   │   ├── hashbrown v0.17.1
+│   │   └── serde_core v1.0.229
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154
+│   │   ├── foldhash v0.2.0
+│   │   ├── indexmap v2.14.2 (*)
+│   │   ├── itoa v1.0.19
+│   │   ├── memchr v2.8.3
+│   │   ├── serde_core v1.0.229
+│   │   └── zmij v1.0.23
+│   └── utoipa-gen v5.5.0 (proc-macro)
+│       ├── proc-macro2 v1.0.107 (*)
+│       ├── quote v1.0.47 (*)
+│       ├── regex v1.13.1
+│       ├── syn v2.0.119
+│       └── uuid v1.29.2
+└── uuid v1.29.2
+    ├── getrandom v0.4.3
+    │   └── cfg-if v1.0.5
+    ├── serde_core v1.0.229
+    └── sha1_smol v1.0.1
+
+app-config v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\config)
+├── figment v0.10.19
+│   ├── pear v0.2.9
+│   │   ├── inlinable_string v0.1.15
+│   │   ├── pear_codegen v0.2.9 (proc-macro)
+│   │   └── yansi v1.0.1
+│   ├── serde v1.0.229 (*)
+│   ├── serde_yaml v0.9.34+deprecated
+│   │   ├── indexmap v2.14.2 (*)
+│   │   ├── itoa v1.0.19
+│   │   ├── ryu v1.0.23
+│   │   ├── serde v1.0.229 (*)
+│   │   └── unsafe-libyaml v0.2.11
+│   └── uncased v0.9.10
+│       [build-dependencies]
+│       └── version_check v0.9.5
+│   [build-dependencies]
+│   └── version_check v0.9.5
+└── serde v1.0.229 (*)
+
+checker-miaospeed v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\checker-miaospeed)
+├── base64 v0.22.1
+├── chrono v0.4.45
+│   ├── num-traits v0.2.19
+│   │   [build-dependencies]
+│   │   └── autocfg v1.5.1
+│   ├── serde v1.0.229 (*)
+│   └── windows-link v0.2.1
+├── futures-util v0.3.34
+│   ├── futures-channel v0.3.34
+│   │   ├── futures-core v0.3.34
+│   │   └── futures-sink v0.3.34
+│   ├── futures-core v0.3.34
+│   ├── futures-io v0.3.34
+│   ├── futures-macro v0.3.34 (proc-macro)
+│   │   ├── proc-macro2 v1.0.107 (*)
+│   │   ├── quote v1.0.47 (*)
+│   │   └── syn v3.0.10 (*)
+│   ├── futures-sink v0.3.34
+│   ├── futures-task v0.3.34
+│   ├── memchr v2.8.3
+│   ├── pin-project-lite v0.2.17
+│   └── slab v0.4.12
+├── serde v1.0.229 (*)
+├── serde_json v1.0.154 (*)
+├── sha2 v0.10.9
+│   ├── cfg-if v1.0.5
+│   ├── cpufeatures v0.2.17
+│   └── digest v0.10.7
+│       ├── block-buffer v0.10.4
+│       ├── crypto-common v0.1.7
+│       └── subtle v2.6.1
+├── thiserror v1.0.69
+│   └── thiserror-impl v1.0.69 (proc-macro)
+│       ├── proc-macro2 v1.0.107 (*)
+│       ├── quote v1.0.47 (*)
+│       └── syn v2.0.119 (*)
+├── tokio v1.54.1
+│   ├── bytes v1.12.1
+│   ├── mio v1.2.4
+│   │   └── windows-sys v0.61.2
+│   ├── parking_lot v0.12.5
+│   │   ├── lock_api v0.4.14
+│   │   └── parking_lot_core v0.9.12
+│   ├── pin-project-lite v0.2.17
+│   ├── socket2 v0.6.5
+│   │   └── windows-sys v0.61.2 (*)
+│   ├── tokio-macros v2.7.2 (proc-macro)
+│   │   ├── proc-macro2 v1.0.107 (*)
+│   │   ├── quote v1.0.47 (*)
+│   │   └── syn v3.0.10 (*)
+│   └── windows-sys v0.61.2 (*)
+├── tokio-tungstenite v0.24.0
+│   ├── futures-util v0.3.34 (*)
+│   ├── log v0.4.35
+│   ├── tokio v1.54.1 (*)
+│   └── tungstenite v0.24.0
+│       ├── byteorder v1.5.0
+│       ├── bytes v1.12.1
+│       ├── data-encoding v2.11.1
+│       ├── http v1.5.0
+│       ├── httparse v1.10.1
+│       ├── log v0.4.35
+│       ├── rand v0.8.8
+│       ├── sha1 v0.10.7
+│       ├── thiserror v1.0.69 (*)
+│       └── utf-8 v0.7.6
+└── uuid v1.29.2 (*)
+[dev-dependencies]
+└── anyhow v1.0.104
+
+curse v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\apps\curse)
+├── anyhow v1.0.104
+├── apalis-sql v0.7.4
+│   ├── apalis-core v0.7.4
+│   │   ├── futures v0.3.34
+│   │   ├── futures-timer v3.0.4
+│   │   ├── pin-project-lite v0.2.17
+│   │   ├── serde v1.0.229 (*)
+│   │   ├── serde_json v1.0.154 (*)
+│   │   ├── thiserror v2.0.21
+│   │   ├── tower v0.5.3
+│   │   └── ulid v1.2.1
+│   ├── async-stream v0.3.6
+│   │   ├── async-stream-impl v0.3.6 (proc-macro)
+│   │   ├── futures-core v0.3.34
+│   │   └── pin-project-lite v0.2.17
+│   ├── chrono v0.4.45 (*)
+│   ├── futures v0.3.34 (*)
+│   ├── futures-lite v2.6.1
+│   │   ├── fastrand v2.5.0
+│   │   ├── futures-core v0.3.34
+│   │   ├── futures-io v0.3.34
+│   │   ├── parking v2.2.1
+│   │   └── pin-project-lite v0.2.17
+│   ├── log v0.4.35
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154 (*)
+│   ├── sqlx v0.8.6
+│   │   ├── sqlx-core v0.8.6
+│   │   ├── sqlx-macros v0.8.6 (proc-macro)
+│   │   └── sqlx-postgres v0.8.6
+│   └── thiserror v2.0.21 (*)
+├── api-contract v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\api-contract) (*)
+├── app-config v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\config) (*)
+├── axum v0.7.9
+│   ├── async-trait v0.1.92 (proc-macro)
+│   │   ├── proc-macro2 v1.0.107 (*)
+│   │   ├── quote v1.0.47 (*)
+│   │   └── syn v3.0.10 (*)
+│   ├── axum-core v0.4.5
+│   │   ├── async-trait v0.1.92 (proc-macro) (*)
+│   │   ├── bytes v1.12.1
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.5.0 (*)
+│   │   ├── http-body v1.1.0
+│   │   ├── http-body-util v0.1.5
+│   │   ├── mime v0.3.18
+│   │   ├── pin-project-lite v0.2.17
+│   │   ├── rustversion v1.0.23 (proc-macro)
+│   │   ├── sync_wrapper v1.0.2
+│   │   ├── tower-layer v0.3.3
+│   │   ├── tower-service v0.3.3
+│   │   └── tracing v0.1.44
+│   ├── axum-macros v0.4.2 (proc-macro)
+│   │   ├── proc-macro2 v1.0.107 (*)
+│   │   ├── quote v1.0.47 (*)
+│   │   └── syn v2.0.119 (*)
+│   ├── bytes v1.12.1
+│   ├── futures-util v0.3.34 (*)
+│   ├── http v1.5.0 (*)
+│   ├── http-body v1.1.0 (*)
+│   ├── http-body-util v0.1.5 (*)
+│   ├── hyper v1.12.0
+│   │   ├── atomic-waker v1.1.2
+│   │   ├── bytes v1.12.1
+│   │   ├── futures-core v0.3.34
+│   │   ├── http v1.5.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── httparse v1.10.1
+│   │   ├── httpdate v1.0.3
+│   │   ├── itoa v1.0.19
+│   │   ├── pin-project-lite v0.2.17
+│   │   ├── smallvec v1.16.5
+│   │   ├── tokio v1.54.1 (*)
+│   │   └── want v0.3.2
+│   ├── hyper-util v0.1.21
+│   │   ├── base64 v0.23.1
+│   │   ├── bytes v1.12.1
+│   │   ├── futures-channel v0.3.34 (*)
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.5.0 (*)
+│   │   ├── http-body v1.1.0 (*)
+│   │   ├── httparse v1.10.1
+│   │   ├── hyper v1.12.0 (*)
+│   │   ├── ipnet v2.12.2
+│   │   ├── libc v0.2.191
+│   │   ├── percent-encoding v2.3.2
+│   │   ├── pin-project-lite v0.2.17
+│   │   ├── socket2 v0.6.5 (*)
+│   │   ├── tokio v1.54.1 (*)
+│   │   ├── tower-service v0.3.3
+│   │   └── tracing v0.1.44 (*)
+│   ├── itoa v1.0.19
+│   ├── matchit v0.7.3
+│   ├── memchr v2.8.3
+│   ├── mime v0.3.18
+│   ├── multer v3.1.0
+│   │   ├── bytes v1.12.1
+│   │   ├── encoding_rs v0.8.44
+│   │   │   [build-dependencies]
+│   │   ├── futures-util v0.3.34 (*)
+│   │   ├── http v1.5.0 (*)
+│   │   ├── httparse v1.10.1
+│   │   ├── memchr v2.8.3
+│   │   ├── mime v0.3.18
+│   │   └── spin v0.9.9
+│   │   [build-dependencies]
+│   │   └── version_check v0.9.5
+│   ├── percent-encoding v2.3.2
+│   ├── pin-project-lite v0.2.17
+│   ├── rustversion v1.0.23 (proc-macro)
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154 (*)
+│   ├── serde_path_to_error v0.1.20
+│   │   ├── itoa v1.0.19
+│   │   └── serde_core v1.0.229
+│   ├── serde_urlencoded v0.7.1
+│   │   ├── form_urlencoded v1.2.3
+│   │   ├── itoa v1.0.19
+│   │   ├── ryu v1.0.23
+│   │   └── serde v1.0.229 (*)
+│   ├── sync_wrapper v1.0.2 (*)
+│   ├── tokio v1.54.1 (*)
+│   ├── tower v0.5.3 (*)
+│   ├── tower-layer v0.3.3
+│   ├── tower-service v0.3.3
+│   └── tracing v0.1.44 (*)
+├── base64 v0.22.1
+├── chrono v0.4.45 (*)
+├── database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database)
+│   ├── anyhow v1.0.104
+│   ├── chrono v0.4.45 (*)
+│   ├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain)
+│   │   ├── hex v0.4.3
+│   │   ├── percent-encoding v2.3.2
+│   │   ├── serde v1.0.229 (*)
+│   │   ├── serde_json v1.0.154 (*)
+│   │   ├── sha2 v0.10.9 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── uuid v1.29.2 (*)
+│   ├── payload-crypto v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\payload-crypto)
+│   │   ├── base64 v0.22.1
+│   │   ├── chacha20poly1305 v0.10.1
+│   │   ├── rand v0.8.8 (*)
+│   │   └── thiserror v1.0.69 (*)
+│   ├── serde_json v1.0.154 (*)
+│   ├── sqlx v0.8.6 (*)
+│   ├── thiserror v1.0.69 (*)
+│   └── uuid v1.29.2 (*)
+│   [dev-dependencies]
+│   └── tokio v1.54.1 (*)
+├── distribution v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\distribution)
+│   ├── base64 v0.22.1
+│   ├── filter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\filter)
+│   │   ├── serde v1.0.229 (*)
+│   │   ├── serde_json v1.0.154 (*)
+│   │   ├── thiserror v1.0.69 (*)
+│   │   └── uuid v1.29.2 (*)
+│   ├── hex v0.4.3
+│   ├── rand v0.8.8 (*)
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154 (*)
+│   ├── serde_yaml v0.9.34+deprecated (*)
+│   ├── sha2 v0.10.9 (*)
+│   └── uuid v1.29.2 (*)
+│   [dev-dependencies]
+│   ├── anyhow v1.0.104
+│   ├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+│   ├── rand_chacha v0.3.1
+│   │   ├── ppv-lite86 v0.2.21
+│   │   └── rand_core v0.6.4
+│   └── vproxy-adapter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\vproxy-adapter)
+│       ├── base64 v0.22.1
+│       ├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+│       ├── serde v1.0.229 (*)
+│       ├── serde_json v1.0.154 (*)
+│       ├── serde_yaml v0.9.34+deprecated (*)
+│       ├── thiserror v1.0.69 (*)
+│       └── uuid v1.29.2 (*)
+│       [dev-dependencies]
+│       └── distribution v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\distribution) (*)
+├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+├── filter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\filter) (*)
+├── hyper v1.12.0 (*)
+├── hyper-util v0.1.21 (*)
+├── jsonwebtoken v9.3.1
+│   ├── base64 v0.22.1
+│   ├── pem v3.0.6
+│   │   └── base64 v0.22.1
+│   ├── ring v0.17.14
+│   │   ├── cfg-if v1.0.5
+│   │   ├── getrandom v0.2.17
+│   │   └── untrusted v0.9.0
+│   │   [build-dependencies]
+│   │   └── cc v1.11.1
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154 (*)
+│   └── simple_asn1 v0.6.4
+│       ├── num-bigint v0.4.8
+│       ├── num-traits v0.2.19 (*)
+│       ├── thiserror v2.0.21 (*)
+│       └── time v0.3.55
+├── observability v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\observability)
+│   ├── tracing v0.1.44 (*)
+│   ├── tracing-subscriber v0.3.23
+│   │   ├── matchers v0.2.0
+│   │   ├── nu-ansi-term v0.50.3
+│   │   ├── once_cell v1.21.4
+│   │   ├── regex-automata v0.4.18
+│   │   ├── serde v1.0.229 (*)
+│   │   ├── serde_json v1.0.154 (*)
+│   │   ├── sharded-slab v0.1.7
+│   │   ├── smallvec v1.16.5 (*)
+│   │   ├── thread_local v1.1.10
+│   │   ├── tracing v0.1.44 (*)
+│   │   ├── tracing-core v0.1.36
+│   │   ├── tracing-log v0.2.0
+│   │   └── tracing-serde v0.2.0
+│   └── url v2.5.9
+│       ├── form_urlencoded v1.2.3 (*)
+│       ├── idna v1.1.0
+│       └── percent-encoding v2.3.2
+├── payload-crypto v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\payload-crypto) (*)
+├── rand v0.8.8 (*)
+├── registry v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\registry)
+│   ├── anyhow v1.0.104
+│   ├── database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database) (*)
+│   ├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+│   ├── filter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\filter) (*)
+│   ├── serde v1.0.229 (*)
+│   ├── serde_json v1.0.154 (*)
+│   ├── sqlx v0.8.6 (*)
+│   ├── thiserror v1.0.69 (*)
+│   └── uuid v1.29.2 (*)
+│   [dev-dependencies]
+│   ├── chrono v0.4.45 (*)
+│   ├── payload-crypto v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\payload-crypto) (*)
+│   └── tokio v1.54.1 (*)
+├── serde v1.0.229 (*)
+├── serde_json v1.0.154 (*)
+├── serde_yaml v0.9.34+deprecated (*)
+├── sqlx v0.8.6 (*)
+├── tokio v1.54.1 (*)
+├── tower v0.5.3 (*)
+├── tracing v0.1.44 (*)
+├── tracing-subscriber v0.3.23 (*)
+├── utoipa v5.5.0 (*)
+├── uuid v1.29.2 (*)
+└── worker v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\apps\worker)
+    ├── anyhow v1.0.104
+    ├── apalis v0.7.4
+    │   ├── apalis-core v0.7.4 (*)
+    │   ├── futures v0.3.34 (*)
+    │   ├── pin-project-lite v0.2.17
+    │   ├── serde v1.0.229 (*)
+    │   ├── thiserror v2.0.21 (*)
+    │   ├── tower v0.5.3 (*)
+    │   ├── tracing v0.1.44 (*)
+    │   └── tracing-futures v0.2.5
+    ├── apalis-sql v0.7.4 (*)
+    ├── app-config v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\config) (*)
+    ├── checker-miaospeed v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\checker-miaospeed) (*)
+    ├── chrono v0.4.45 (*)
+    ├── database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database) (*)
+    ├── domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+    ├── fetch v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\fetch)
+    │   ├── bytes v1.12.1
+    │   ├── ipnetwork v0.20.0
+    │   ├── reqwest v0.12.28
+    │   ├── serde v1.0.229 (*)
+    │   ├── thiserror v1.0.69 (*)
+    │   ├── tokio v1.54.1 (*)
+    │   └── tracing v0.1.44 (*)
+    │   [dev-dependencies]
+    │   ├── axum v0.7.9 (*)
+    │   └── tokio v1.54.1 (*)
+    ├── lifecycle v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\lifecycle)
+    │   ├── anyhow v1.0.104
+    │   ├── chrono v0.4.45 (*)
+    │   ├── serde v1.0.229 (*)
+    │   ├── sqlx v0.8.6 (*)
+    │   ├── thiserror v1.0.69 (*)
+    │   └── uuid v1.29.2 (*)
+    │   [dev-dependencies]
+    │   ├── database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database) (*)
+    │   └── tokio v1.54.1 (*)
+    ├── observability v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\observability) (*)
+    ├── payload-crypto v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\payload-crypto) (*)
+    ├── registry v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\registry) (*)
+    ├── serde v1.0.229 (*)
+    ├── serde_json v1.0.154 (*)
+    ├── sha2 v0.10.9 (*)
+    ├── sqlx v0.8.6 (*)
+    ├── tokio v1.54.1 (*)
+    ├── tracing v0.1.44 (*)
+    ├── tracing-subscriber v0.3.23 (*)
+    ├── uuid v1.29.2 (*)
+    └── vproxy-adapter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\vproxy-adapter) (*)
+    [dev-dependencies]
+    ├── axum v0.7.9 (*)
+    ├── futures-util v0.3.34 (*)
+    ├── serde_json v1.0.154 (*)
+    └── tokio-tungstenite v0.24.0 (*)
+[dev-dependencies]
+├── jsonwebtoken v9.3.1 (*)
+├── serde v1.0.229 (*)
+├── serde_json v1.0.154 (*)
+└── tower v0.5.3 (*)
+
+database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database) (*)
+
+distribution v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\distribution) (*)
+
+domain v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\domain) (*)
+
+fetch v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\fetch) (*)
+
+filter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\filter) (*)
+
+lifecycle v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\lifecycle) (*)
+
+observability v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\observability) (*)
+
+payload-crypto v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\payload-crypto) (*)
+
+registry v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\registry) (*)
+
+scoring v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\scoring)
+├── anyhow v1.0.104
+├── serde_json v1.0.154 (*)
+├── sqlx v0.8.6 (*)
+└── uuid v1.29.2 (*)
+[dev-dependencies]
+├── database v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\database) (*)
+└── tokio v1.54.1 (*)
+
+vproxy-adapter v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\crates\vproxy-adapter) (*)
+
+worker v0.1.0 (S:\apps\llm\agentwork\repos\Phlogo\apps\worker) (*)
