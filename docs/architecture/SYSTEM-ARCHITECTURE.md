@@ -1,53 +1,99 @@
 # System Architecture
 
+> 状态：当前架构
+> 证据基准：working tree 2026-12-11
+
 ## Responsibilities
 
 Phlogo Core owns:
 
-- the engine-independent domain model and node identity;
-- the Engine Contract that future adapters implement;
-- Matrix/Macro measurement definition and execution;
-- scheduling, timeouts, retries, cancellation and progress;
-- local measurement history;
-- multi-metric scoring and final path selection;
-- configuration and lifecycle/generation consistency.
+- the engine-independent domain model: nodes, paths, targets, workloads,
+  observations (`domain/`);
+- the host contract (`engine/`);
+- Matrix/Macro measurement execution with real bytes and explicit states
+  (`measurement/`);
+- scheduling with heavy/light budgets, periodic/adaptive/lazy/idle behavior
+  (`scheduler/`);
+- local history, path metadata, recommendations and feedback (`storage/`);
+- the frozen `ewma-v1` node profile and metric summaries (`scoring/`);
+- the path decision pipeline (`selection/`);
+- target guard, budgets, redaction and configuration (`security/`, `config/`,
+  `observability/`).
 
-Phlogo Core does **not** implement proxy engines, proxy configuration parsing,
-credentials, WebSocket measurement protocols, or production adapters.
+Core does **not** implement proxy engines, proxy configuration parsing,
+credentials, WebSocket measurement protocols, or production host adapters.
+
+## Packages
+
+| Package | Responsibility | Key files |
+|---|---|---|
+| `domain` | Node + path + observation model | `node.go`, `path.go`, `observation.go`, `workload.go` |
+| `engine` | Host contract | `contract.go` |
+| `measurement` | Matrix/Macro registry, executor, state classification, byte budget | `registry.go`, `executor.go`, `budget.go` |
+| `measurement/netmacro` | HTTP/speed/UDP/STUN/GeoIP/IP-stack macros | `netmacro.go`, `stun.go` |
+| `measurement/scriptmacro` | Restricted arithmetic DSL | `runner.go` |
+| `measurement/defaults` | Default matrix catalog | `registry.go` |
+| `scheduler` | Jobs, budgets, periodic/adaptive/lazy/idle | `scheduler.go`, `periodic.go` |
+| `storage` | Local JSON persistence | `store.go`, `records.go` |
+| `scoring` | `ewma-v1` + percentile/jitter/loss summaries | `engine.go`, `summary.go`, `multi.go` |
+| `selection` | Legacy selector + workload policy + decision engine | `selection.go`, `policy.go`, `decision.go` |
+| `security` | Target validation / SSRF guard | `guard.go` |
+| `config` | JSON configuration | `config.go` |
+| `observability` | slog JSON + redaction | `observability.go`, `redact/` |
+| `adapters/generic` | Host-neutral adapter + session | `generic.go`, `session.go` |
+| `adapters/standalone` | Reference direct-path host | `host.go` |
+| `cmd/phlogo-demo` | Runnable demo | `main.go` |
 
 ## Dependency direction
 
 ```text
-adapter (Mihomo/Xray/sing-box/other, future, outside Core)
-    │ implements
-    ▼
-engine/  (small optional interfaces)
-    ▲
-    │ domain types
-domain/ ◄── measurement/ ◄── scheduler/
-    ▲            ▲
-    │            └── storage/ (history)
-    └── scoring/ ◄── selection/
+cmd/phlogo-demo ──► adapters/standalone ──► adapters/generic ──► engine ──► domain
+       │                    │                      │
+       ├──► selection ──────┼──────────────────────┘
+       ├──► measurement ────┤
+       ├──► storage         │
+       └──► config          ▼
+                     measurement / scheduler / storage / selection / security
+
+scheduler ──► measurement, storage, engine, security
+selection ──► scoring, domain, engine
+measurement ──► domain, security
+storage ──► domain
+config ──► security
 ```
 
-`engine` may reference `domain`; `domain` references no other Phlogo package.
-`measurement` references `domain` and `engine`; `scheduler` composes
-`measurement`, `storage` and `engine`; `selection` composes `scoring` and
-`domain`. Core never imports an adapter package.
+`domain` imports no Phlogo package. Core packages never import `adapters/`; the
+adapters import Core. `cmd/` composes everything.
 
-## Runtime loop (conceptual)
+## Runtime loop (path-centric)
 
-1. An adapter publishes a `domain.CatalogSnapshot` (generation, nodes).
-2. The scheduler receives jobs for nodes/matrices of that snapshot.
-3. Measurement macros obtain connections only through the adapter dialers and
-   produce Matrix results.
-4. Results are persisted locally and fed to scoring.
-5. Selection chooses a target node, binds the decision to the snapshot
-   generation, and only then may submit it through `engine.OptimizationSink`.
-6. A new snapshot generation invalidates old jobs/results/decisions.
+1. A host adapter publishes `domain.PathInstance` values with one generation and
+   honest per-path capabilities.
+2. The scheduler or adapter selects a path explicitly and builds an
+   address-aware dial function for that path.
+3. Measurement executes matrices through that dialer; each result carries a
+   four-state value and `domain.Provenance`.
+4. Results are persisted and ingested as observations keyed by path ID.
+5. The decision engine filters by hard constraints, gates by confidence, ranks
+   lexicographically for the workload, then applies hysteresis/dwell/cooldown and
+   failure/recovery state.
+6. Core returns a recommendation (set + weights + reasons + validity). The host
+   decides whether to apply it; feedback is persisted.
+7. A generation change, path removal or network change invalidates old paths,
+   jobs and decisions; old observations are bounded by age.
 
-## Non-goals (this phase)
+## Measurement data flow
 
-No Mihomo/Xray/sing-box adapter, no proxy config parser, no old admin API,
-no PostgreSQL/Redis/message queue, no compatibility layer for the legacy
-MiaoSpeed client.
+`host path dialer → macro → MatrixResult{state,value,provenance} → executor →
+storage.RunRecord / observation series → decision engine → Recommendation`
+
+The default matrix catalog is in `measurement/defaults/registry.go`; the decision
+metric names it maps onto are in `adapters/generic/session.go`
+(`DecisionMetric`) and `selection/decision.go` (constants).
+
+## Non-goals (this version)
+
+No Mihomo/Xray/sing-box adapter, no proxy config parser, no old admin API, no
+PostgreSQL/Redis/message queue, no MiaoSpeed client, no daemon, no multi-hop
+orchestration. See `PRODUCT-BOUNDARY.md` and
+`docs/implementation/ROADMAP.md`.

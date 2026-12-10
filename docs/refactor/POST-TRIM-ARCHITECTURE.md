@@ -108,3 +108,43 @@ scoring             （无内部依赖）
 - 裁剪起点：`24dcf50`（archive 基线）
 - 裁剪完成（代码）HEAD：`c11f174`；Phase 5 文档提交后 HEAD：`0909a5c`；最终代码 + Cargo.lock 验证提交：`3368c0a`；最终 HEAD 见最终报告。
 - `archive`：`24dcf50`（只读，未改动）
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前真实结构；本节以上的内容是历史记录（Rust 裁剪完成时的结构），不代表当前实现。当前结构以 `go list ./...` 为准，并详见 `docs/refactor/CURRENT-ARCHITECTURE.md` 与 `docs/architecture/README.md`。
+
+- 模块：`github.com/takomitkm/Phlogo`（`go.mod`，`go 1.26.0`）。
+- 包数量：18（`go list ./... | wc -l` 实测）。
+- 直接外部依赖：仅 `github.com/google/uuid v1.6.0`。
+- 不再存在 Rust workspace/crate；Rust 代码与历史记录在 `archive` 分支和 `docs/archive` 中，只读保留。
+
+### 当前包结构（真实存在）
+
+```text
+adapters/generic/          宿主中立适配器 + Session
+adapters/standalone/       参考直连宿主（绑定本地 IP/地址族，拨号审计）
+cmd/phlogo-demo/           可运行 demo（-local / -config）
+config/                    JSON 配置、默认值、校验、security 策略转换
+domain/                    Node + Path + Observation + Catalog + 身份/快照
+engine/                    宿主契约（节点时代 + 路径时代接口）
+examples/                  config/*.json 与 integrations/generic_host.go
+measurement/               Matrix/Macro 注册表、执行器、四态、预算
+measurement/defaults/      默认矩阵目录
+measurement/netmacro/      HTTP/speed/UDP/STUN/GeoIP/IP-stack 宏
+measurement/scriptmacro/   受限算术 DSL
+observability/             JSON 日志 + 脱敏
+observability/redact/      脱敏规则与目标地址辅助
+scheduler/                 作业预算、路径作业、周期/懒探测/空闲暂停
+scoring/                   ewma-v1 + 汇总 + 多指标评分
+security/                  目标校验 / SSRF guard
+selection/                 legacy Selector + 工作负载策略 + DecisionEngine
+storage/                   本地 JSON runs/paths/recommendations/feedback
+```
+
+### 依赖方向
+
+Core 包不 import `adapters/`；适配器单向依赖 Core；`cmd/phlogo-demo` 负责组合。`CORE_CLEAN` 命令与实测输出见 `docs/refactor/DEPENDENCY-GRAPH.md` 的 2026-12-11 节。
+
+### 与历史结构的关系
+
+历史章节中的 8 个 Rust package、`crates/*`、`apps/*`、`migrations/`、`deploy/`、`web/` 均不在当前工作树。不要用历史 package 数量或 crate 依赖图描述当前结构；需要当前事实时以本节的 `go list` 结果为准。

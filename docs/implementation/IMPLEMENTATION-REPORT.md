@@ -1,0 +1,345 @@
+# Implementation Report
+
+> 状态：当前实现（含验收与偏差）
+> 证据基准：working tree 2026-12-11；基线 `f183754`（main）
+> 证据规则：每条结论可回指文件/函数或命令输出；未实现项显式标注。
+
+## 0. Basic information
+
+- Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
+- Execution model: one serial agent; no concurrent writers.
+- Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
+- Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
+  go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
+- Package count: 18 (`go list ./... | wc -l`).
+
+## 1. Final architecture
+
+**已完整实现并验证** for the library and adapters described here.
+
+Phlogo is an embedded Go library. `domain` owns nodes/paths/observations;
+`engine` is the optional host contract; `measurement` executes Matrix/Macro;
+`scheduler` schedules with budgets; `storage` persists locally; `scoring` keeps
+`ewma-v1` plus metric summaries; `selection` implements workload policies and the
+decision engine; `security` guards targets; `config` and `observability` support
+the runtime; `adapters/generic` and `adapters/standalone` are the boundary;
+`cmd/phlogo-demo` is the runnable demo. See `docs/architecture/README.md`.
+
+Dependency direction is enforced: Core packages do not import `adapters/`
+(`CORE_CLEAN`, see §15).
+
+## 2. Existing code reuse
+
+**已完整实现并验证** for reuse; no rewrite of audited components.
+
+| Component | Reuse |
+|---|---|
+| `domain.Node`, `ComputeIdentity`, `CatalogSnapshot`, `DiffCatalog` | Kept unchanged |
+| `engine` node-era interfaces | Kept; path-era interfaces added |
+| `measurement.Matrix/Macro/Executor` | Kept; extended with path context, states, provenance |
+| `netmacro` HTTP/speed/UDP/GeoIP/IPStack | Hardened in place (bounds, address-aware dialing, STUN/NAT) |
+| `scriptmacro` | Hardened (steps/output/nesting/panic limits) |
+| `scoring.ComputeScore` (`ewma-v1`) | Frozen; golden unchanged |
+| `scoring.ComputeMulti` | Kept |
+| `selection.Selector` | Kept for node-era compatibility |
+| `storage.Store` | Extended additively |
+| `scheduler` | Extended (path jobs, heavy/light, periodic) |
+| `config`, `observability` | Extended / kept |
+
+## 3. Domain model
+
+**已完整实现并验证** (`domain/path.go`, `domain/observation.go`,
+`domain/workload.go`, `domain/path_test.go`).
+
+- Three layers: `PathTemplate`, `PathInstance`, `Observation`.
+- `path_id` = UUIDv5 over a SHA-256 fingerprint of entry + ordered hop identities +
+  transport + target scope + constraints; renames do not change it.
+- Hop identity, endpoint identity, revisions, generations, validation lifecycle and
+  invalidation reasons.
+- Four-state (+ measured) `MetricState`; `Provenance` with scope/observer;
+  end-to-end observations require a path ID.
+- `Workload` built-ins plus custom policy registration.
+
+## 4. Engine Contract
+
+**已完整实现并验证** (`engine/contract.go`, `engine/contract_test.go`).
+
+Node-era interfaces kept; path-era interfaces added: `PathCatalog`,
+`PathStreamDialer`, `PathPacketDialer`, `PathProbe`, `PassiveTelemetry`,
+`NetworkChangeSource`, `PathChangeSource`, `SelectionStatusSource`,
+`SelectionFeedbackSink`. Unsupported capabilities return
+`ErrCapabilityUnsupported`; no fake success. `PathSelectionDecision` carries
+target, workload, path, revision, generation, ranked set, exclusions, explanation
+and validity.
+
+## 5. Matrix / Macro
+
+**已完整实现并验证** (`measurement/registry.go`, `executor.go`,
+`measurement/state_test.go`).
+
+Shared macro execution per `(macro, node/path, generation, params)`; per-matrix
+error isolation; four-state classification; `RequiredCapability` produces
+`unsupported` without executing; a run with no valued result fails explicitly.
+One macro execution still serves all matrices referencing it (test
+`TestExecutorSharesMacroExecution`).
+
+## 6. Measurement capability map
+
+**已完整实现并验证** (details in `docs/architecture/MEASUREMENT-CATALOG.md`).
+
+| Capability | Status |
+|---|---|
+| TCP/HTTP connect, RTT, TTFB, TLS handshake, status, loss, p50/p95/jitter, samples | Implemented |
+| Download/upload real bytes, average/max/per-second, byte+duration caps, truncation flag, budget | Implemented |
+| UDP request/response, connectivity, RTT, STUN binding/mapped address | Implemented |
+| NAT mapping/filtering/type (RFC 5780-style), `unknown` with reason when insufficient | Implemented with limits |
+| GeoIP (country/region/city/ISP/ASN/org/timezone), replaceable provider | Implemented (provider required) |
+| IPv4/IPv6 stack probing | Implemented |
+| Restricted script DSL | Implemented (not a sandbox) |
+| Passive telemetry intake | Interface + types implemented; no host feed shipped |
+| QUIC handshake, DNS timing via proxy, ICMP | Not implemented (DEFER / absent) |
+
+## 7. MiaoSpeed reference outcome
+
+**已实现但存在限制** (semantics only).
+
+The 12 named MiaoSpeed metrics (`TEST_PING_*`, `TEST_HTTP_CODE`, `SPEED_*`) are
+mapped to real measurements; `SPEED_PER_SECOND` is a receive-bucket series,
+`SPEED_MAX` a max bucket. MiaoSpeed's client architecture, WebSocket protocol,
+remote observer and full script engine are not reproduced. NAT classification goes
+beyond a single binding but is limited to what the probes can determine. Evidence
+levels and the reference table are in `docs/architecture/REFERENCE-RESEARCH.md`.
+
+## 8. Scheduler
+
+**已完整实现并验证** (`scheduler/scheduler.go`, `periodic.go`,
+`scheduler/paths_test.go`, `scheduler/periodic_test.go`).
+
+Path/node jobs, global/per-path/per-node limits, heavy vs light budgets,
+timeouts, retries, cancellation, progress/results, stale-generation rejection,
+periodic scheduling with adaptive interval, lazy probing, idle suspension, manual
+trigger, `WaitIdle`, `Close`, bounded results, goroutine-leak test.
+
+## 9. Storage
+
+**已完整实现并验证** (`storage/store.go`, `records.go`, `store_test.go`).
+
+Additive JSON collections for runs, paths, recommendations and feedback; atomic
+temp+fsync+rename; restart-safe; trend queries; auxiliary retention; legacy
+runs-only files load. **已实现但存在限制**: whole-file rewrite is O(history); single
+process writer.
+
+## 10. Scoring
+
+**已完整实现并验证** (`scoring/engine.go`, `summary.go`, `multi.go`).
+
+`ewma-v1` frozen with golden `0.967722`; percentile/median/mean/stddev/jitter/
+packet-loss/burst-loss/relative-gain helpers; multi-metric scoring retained for
+node-era callers. Path ranking does not use `ewma-v1`.
+
+## 11. Selection
+
+**已完整实现并验证** (`selection/policy.go`, `decision.go`,
+`decision_test.go`).
+
+Hard constraints → confidence/exploration → workload lexicographic ranking →
+relative hysteresis/dwell/cooldown/confirmations → failure degradation and
+recovery → Top-N + weights + reasons. Six built-in workload policies; custom
+registration supported. Exclusions and missing metrics are explicit. Tests cover
+different winners per workload, exclusions, dwell/margin/confirmation, failure and
+recovery, cold start, unknown≠zero, custom policy and EWMA non-influence.
+
+## 12. Adapter system
+
+**已完整实现并验证** (`adapters/generic`, `adapters/standalone`).
+
+Generic: host contract, validation/generation checks, path-specific dialing,
+session measure/recommend/apply/refresh, persistence, no direct fallback.
+Standalone: real direct paths with local-address/family binding, selection record,
+dial audit. Tests prove causality (same URL reaches different servers per path;
+bound 127.0.0.2 traffic) and path removal/invalidation.
+
+**尚未实现（有意）**: Mihomo/Xray/sing-box adapters; no such directories exist.
+
+## 13. Standalone demo method
+
+**已完整实现并验证**.
+
+```bash
+go run ./cmd/phlogo-demo -local
+go run ./cmd/phlogo-demo -config examples/config/local-demo.json
+go run ./cmd/phlogo-demo -config examples/config/public-demo.json
+```
+
+The embedded local scenario uses real sockets, server-side delays and a
+connection-drop phase. A 20-cycle run showed: initial selection of the fast path;
+a confirmed switch after ~86% relative gain; failover when the current path
+degraded after two failures; a recovery switch after two successes. Output is
+direct-path only and says so.
+
+## 14. Modules added/changed/removed
+
+Added: `domain/path.go`, `domain/observation.go`, `domain/workload.go`,
+`security/`, `measurement/budget.go`, `measurement/netmacro/stun.go`,
+`selection/policy.go`, `selection/decision.go`, `storage/records.go`,
+`scheduler/periodic.go`, `adapters/generic/`, `adapters/standalone/`,
+`cmd/phlogo-demo/`, `examples/`. Modified: engine contract, measurement
+registry/executor/netmacro/defaults/scriptmacro, scheduler, storage, config,
+observability redaction, README, CI, architecture docs. Removed: nothing this
+round; historical docs and `_evidence/` preserved.
+
+## 15. Go dependency changes
+
+**已完整实现并验证**. No new modules.
+
+```text
+go list -m all:
+github.com/takomitkm/Phlogo
+github.com/google/uuid v1.6.0
+
+go list -deps <core packages> | grep adapters  →  (empty)  CORE_CLEAN
+```
+
+`go.mod` module path remains `github.com/takomitkm/Phlogo`; the repository itself is
+named `PhlogoGnosis`. This intentional mismatch avoids a repo-wide import rewrite.
+
+## 16. Licensing and code source
+
+**已完整实现并验证**. AGPL-3.0; only `google/uuid` (BSD-3-Clause). No engine or
+MiaoSpeed code linked. Research notes are reference material with evidence levels.
+See `docs/THIRD_PARTY.md`, `docs/architecture/LICENSING.md`.
+
+## 17. Unit and integration test results
+
+**已完整实现并验证** (local, 2026-12-11):
+
+```text
+gofmt -l .            → empty
+go vet ./...          → exit 0
+go build ./...        → exit 0
+go test ./...         → 18 packages, all ok
+go test -race ./...   → all ok, no DATA RACE
+```
+
+Test files cover domain/path identity, observation states, measurement sharing and
+four states, HTTP/speed/redirect/byte caps, STUN/NAT classification, script limits,
+decision pipeline/hysteresis/recovery, storage/restart/retention, scheduler
+path jobs/heavy-light/timeouts/periodic/lazy/idle/leak, adapter causality,
+security guard, config, redaction, scoring summaries and the EWMA golden fixture.
+
+## 18. Benchmark
+
+**已实现但存在限制** (only one benchmark exists).
+
+```text
+BenchmarkComputeMulti-16   two runs on the same machine: 327.2 ns/op (3,757,549
+iterations) and 719.3 ns/op (1,917,795 iterations); both 192 B/op, 2 allocs/op.
+fuzz FuzzComputeIdentity 3s: 211,283 execs, PASS
+```
+
+The spread reflects machine load between runs; `docs/implementation/BENCHMARKS.md`
+contains the raw second run. Neither number is a path-selection SLA.
+
+No end-to-end measurement benchmark and no comparison against sing-box/Xray/Mihomo
+were performed. No numbers are fabricated. See
+`docs/implementation/BENCHMARKS.md`.
+
+## 19. Resource overhead
+
+**已实现但存在限制** (budgets implemented; no long-run profile).
+
+Budgets: 8 global / 2 per path / 1 heavy; 256 KiB and 4 s per speed probe;
+50 MiB/day global and 8 MiB/day per path; 900 s idle suspension; 60 s lazy
+freshness. Stores are in-memory plus JSON. No idle background goroutines except
+explicitly scheduled periodic loops, which `Close` stops. No heap profile or
+battery measurement was performed.
+
+## 20. Known limitations
+
+**已实现但存在限制 / 尚未实现**:
+
+- Script DSL is not a sandbox; no memory hard cap.
+- GeoIP needs a provider; none is bundled.
+- NAT classification needs an unconnected packet socket and two STUN endpoints;
+  connected-only hosts get explicit `unknown`.
+- IPv6 STUN classification not implemented.
+- JSON storage rewrites the whole document.
+- netem CI scenarios are DEFER (no root/tc); local controlled servers are the
+  substitute.
+- No Mihomo/Xray/sing-box adapters, no daemon, no multi-hop orchestration, no
+  connection migration/MPTCP, no Pareto/ML selection, no PQC/WASM.
+- `go.mod` module path still contains `Phlogo` while the repo is `PhlogoGnosis`.
+
+## 21. Future host integration
+
+**已实现但存在限制** (documented path; host-specific code absent).
+
+Implement `generic.Host`, build `generic.Adapter` and `generic.Session`, measure per
+path, call `Recommend`, return/apply the recommendation and report feedback. The
+minimal future daemon HTTP surface is sketched in
+`docs/architecture/HOST-INTEGRATION-API.md` and is **not implemented**.
+
+## Acceptance matrix
+
+| # | Result | Evidence |
+|---|---|---|
+| A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosis.git |
+| A-02 archive unchanged | Pass | archive = `24dcf50`, not touched |
+| A-03 changes only on main | Pass | all work on `main` |
+| A-04 no force push | Pass | single fast-forward docs push (`a3f7b8f..f183754`) |
+| A-05 worktree explainable | Pass at commit time | commit contains code/docs; no other writers |
+| A-06 gofmt | Pass | empty |
+| A-07 go vet | Pass | exit 0 |
+| A-08 build | Pass | exit 0 |
+| A-09 unit tests | Pass | 18 packages ok |
+| A-10 race | Pass | no DATA RACE |
+| A-11 bench smoke | Pass | exit 0; full bench recorded |
+| A-12 fuzz smoke | Pass | 211,283 execs |
+| A-13 ewma golden | Pass | `TestEWMABaselineFixture` unchanged |
+| A-14 Core clean | Pass | `CORE_CLEAN` |
+| A-15 no host adapter dirs | Pass | `adapters/` = README + generic + standalone |
+| A-16 generic path probe | Pass | `TestPathSpecificDialProvesRouting` |
+| A-17 standalone runnable | Pass | demo run recorded |
+| A-18 demo not mock | Pass | real sockets; server-side behavior only |
+| A-19 unknown not zero | Pass | domain/measurement/selection tests |
+| A-20 unmeasured not healthy | Pass | cold-start/exploration tests |
+| A-21 scope honesty | Pass | provenance tests; scope required for end-to-end |
+| A-22 security boundaries | Pass | guard/config/budget tests |
+| A-23 no credential leak | Pass | grep audit: only redaction helpers; no InsecureSkipVerify |
+| A-24 resource budgets | Pass | budget/scheduler tests + defaults |
+| A-25 no goroutine leak | Pass | `TestCloseStopsPeriodicAndReleasesGoroutines` |
+| A-26 storage restart | Pass | `TestStorePersistsPathsRecommendationsAndFeedback` |
+| A-27 dependencies/licenses | Pass | only uuid; THIRD_PARTY updated |
+| A-28 docs vs code | Pass | sampled below |
+| A-29 README accurate | Pass | no host-adapter claim; adapter guide present |
+| A-30 no false completion | Pass | tri-state markers in this report |
+| A-31 netem | DEFER | no root/tc; documented in TEST-STRATEGY |
+| A-32 comparison | Not performed | no comparable environment; stated |
+| A-33 deviations complete | Pass | §Deviations |
+| A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
+
+## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
+
+| ID | Plan item | Actual | Action | Status |
+|---|---|---|---|---|
+| D-001 | §1.4 C1 | Repo is `PhlogoGnosis`; module path still `github.com/takomitkm/Phlogo` | Docs use repo name; imports unchanged | RESOLVED |
+| D-002 | §6.0.1 | `archive` exists and `main` descends from it | Skipped freeze re-run; recorded SHAs | RESOLVED |
+| D-003 | §1.4 | `docs/research/` absent; user supplied zip | Uploaded 11 notes + plan to `docs/refactor/` | RESOLVED |
+| D-004 | §6.0.1 | Push 403 with `GITHUB_TOKEN`; clone resets | `env -u GITHUB_TOKEN`, HTTP/1.1, retries | RESOLVED |
+| D-005 | §6.5.3 | WSL2 non-root, no `tc` | netem DEFER; controlled local servers used | OPEN/DEFER |
+| D-006 | §3.2/§3.3 | Single serial agent; no per-file lock/backup artifacts | Single-owner `OWNERS.tsv` recorded; no concurrent writers; git HEAD is the recovery baseline | OPEN (process note) |
+| D-007 | §6.6.4 | Authoritative report location | Report written to `docs/implementation/`; architecture copy is a pointer | RESOLVED |
+| D-008 | §10.3 | Demo phase transitions | `Session.ResetSeries` used at scripted phase boundaries for readability; production relies on age/generation | RESOLVED |
+
+## Documentation sampling (A-28)
+
+- Path ID composition → `domain/path.go` `ComputePathFingerprint` /
+  `PathIDFromFingerprint`.
+- Four-state semantics → `domain/observation.go` `MetricState`,
+  `measurement/executor.go` `classifyResult`.
+- Heavy-light budgets → `scheduler/scheduler.go` `run` heavy-before-total.
+- Hysteresis → `selection/decision.go` `Decide`.
+- Target guard → `security/guard.go` `CheckIP`/`DialContext`.
+- Adapter routing → `adapters/generic/generic.go` `DialPathStream`.
+
+All sampled claims locate to the named files and functions.

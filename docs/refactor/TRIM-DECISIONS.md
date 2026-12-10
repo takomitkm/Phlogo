@@ -163,3 +163,28 @@
 | `crates/vproxy-adapter` 去留 | 专题 C：解析器自包含、无 VProxy 依赖、25 个测试、旧产品迁移仍需 `reparse_raw_node`，建议 **OPTIONAL ADAPTER** | 专题 F：生产消费方只有 `worker`（已删），若新产品不导入节点可 **REMOVE** | **按保守处理保留为 OPTIONAL ADAPTER**；不删除，标注「仅兼容工具、默认不进入核心」 |
 | `crates/distribution` 的算法（配额/采样）是否 EXTRACT | 专题 F：`compute_quotas`/`select_with_preset` 算法本身可独立，若未来有分发需求可 EXTRACT | 专题 F 同时建议整 crate REMOVE；新产品目标不含订阅分发 | **REMOVE**（算法只留 archive 参考，不新建 crate） |
 | `crates/app-config` 去留 | 专题 E：零 sqlx/apalis/axum，纯库，可 KEEP | 无 binary 消费者；配置字段全是旧 server/database/auth | **REMOVE**（若未来需要，重建更干净） |
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前裁决；本节以上的内容是历史记录（Rust 裁剪裁决），不代表当前实现。当前裁决只针对 Go Core 的路径与决策层，不追溯修改历史裁剪结论。
+
+### 本轮新裁决
+
+| 决策 | 依据 | 后果 |
+|---|---|---|
+| **新增路径类型，但 `domain.Node` 不动** | `domain/path.go` 与 `domain/observation.go` 以追加方式引入 `PathTemplate`/`PathInstance`/`Observation`；`domain/node.go`、`catalog.go`、`state.go` 未改 | 节点级调用方无需迁移；路径调用方获得独立决策对象；两者可并存 |
+| **`ewma-v1` 冻结** | `scoring/engine.go` 与 `scoring/engine_test.go` 的 golden `0.967722` 未改；`selection/decision_test.go` 断言 EWMA profile 不参与实时排序 | 长期评分只作解释；实时决策使用工作负载策略的字典序 rank keys；不因新功能回归既有评分基线 |
+| **决策引擎独立于 legacy Selector** | `selection/decision.go` 新增 `DecisionEngine`；`selection/selection.go` 的 `Selector` 未改 | 节点时代 API 保留；路径 API 是追加层；两条路径各有测试 |
+| **本地 daemon 与 IPC 暂缓** | 当前是嵌入式库，无进程/监听/HTTP 服务；只有类型契约和运行环 | 不声称存在 daemon；未来最小 HTTP 面（`/v1/paths`、`/v1/observe`、`/v1/recommend`、`/v1/health`）写入 `docs/implementation/ROADMAP.md`，并要求 fail-open |
+| **不新增代理引擎适配器** | 只有 `adapters/generic`（宿主中立）与 `adapters/standalone`（直连参考）；Core 不 import adapters | Mihomo/Xray/sing-box 仍是 DEFER；凭据与引擎配置不进入 Core；适配器必须证明流量走请求的路径 |
+| **存储追加而非破坏式迁移** | `storage/store.go` 的 `storeData` 增加 `paths`/`recommendations`/`feedback`（omitempty）；`runs` 键名与旧字段名不变 | 旧 `{"runs":[...]}` 文件可直接加载；无数据库迁移脚本；旧二进制可读新文件但回写会丢新集合（见 `docs/implementation/MIGRATION.md`） |
+| **保留默认值改为更保守的保留策略** | `config.Default()` 的 run 保留从 14 天/10 万改为 90 天/50 万；辅助记录 90 天/10 万；0 关闭裁剪 | 默认保留更久，但不是自动删除用户库；显式配置优先 |
+| **安全目标校验进入 Core** | `security/guard.go` 提供 host/port/CIDR allow/deny、metadata 拒绝、DNS rebinding 防护；`config → security` 成为新依赖边 | 测量目标在拨号前校验；不存储凭据；与旧产品凭据/数据库无关 |
+| **调度器扩展路径作业与周期探测** | `scheduler/scheduler.go` 新增 heavy/light 预算、path 作业、`WaitIdle`；`scheduler/periodic.go` 新增自适应/懒探测/空闲暂停/Trigger | 节点作业保持原签名；路径作业必须用 `SubmitPath` |
+| **netem 自动场景、QUIC、IPv6 STUN、WASM、PQC、多跳编排、MPTCP、连接迁移、Pareto/ML、移动省电模式均 DEFER** | 当前环境（WSL2 非 root、无 `tc`）或依赖的宿主能力不存在 | 在 `docs/implementation/ROADMAP.md` 逐项列出触发条件；未实现项不得写成已实现 |
+
+### 未改变的历史结论
+
+- `archive` 分支与 `docs/archive` 的历史资料未删除、未改写。
+- Rust 阶段的 REMOVE/KEEP/EXTRACT 裁决仍按其历史语境成立；本节不把 Rust crate 结论套用到 Go 包。
+- CI 工作流结构未因本轮文档工作而修改；文档只追加本节。

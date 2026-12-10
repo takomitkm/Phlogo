@@ -259,3 +259,82 @@ rg -n 'CREATE TABLE' migrations/*.up.sql
 - `cargo tree --workspace` 使用了 crates.io 索引更新（首次运行下载了少量 crate 元数据）；依赖版本以 `Cargo.lock` 为准（`Cargo.lock` 已存在，未修改）。
 - 本机未执行 `cargo check/test/clippy`（用户明确要求重量级验证放 GitHub Actions）；因此本文档的“编译/测试状态”只记录 CI 配置与测试清单，不声称本地通过。
 - `web/vben-admin` 的构建状态由 CI `web-build` job 覆盖；本地未运行 pnpm。
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前状态；本节以上的内容是历史记录（Rust 裁剪阶段的代码盘点），不代表当前 Go 实现。当前包清单可用 `go list ./...` 核对（18 个包）。
+
+### 判定口径
+
+- **ADD**：本轮新增的 Core 能力或 Core 测试（此前工作树中不存在）。
+- **KEEP**：本轮新增、保留为适配边界，但不在 Core 依赖图内（`adapters/generic`）。
+- **EXTRACT**：本轮新增、保留为 Core 之外的参考/示例资产（`adapters/standalone`、`cmd/`、`examples/`），不作为库的核心依赖。
+
+### 新增文件与判定
+
+| 文件 | 判定 | 说明 |
+|---|---|---|
+| `domain/path.go` | ADD | 路径模板/实例/跳/目标域/快照/差异与校验状态 |
+| `domain/observation.go` | ADD | 四态观测、provenance、被动样本、负载枚举 |
+| `domain/path_test.go` | ADD | 路径身份、生命周期、观测状态测试 |
+| `measurement/budget.go` | ADD | 滚动全局/每路径字节预算 |
+| `measurement/netmacro/stun.go` | ADD | STUN binding 与 NAT mapping/filtering 分类 |
+| `measurement/netmacro/stun_test.go` | ADD | 本地假 STUN 服务器与分类测试 |
+| `measurement/state_test.go` | ADD | 四态/provenance/能力缺失/预算测试 |
+| `measurement/scriptmacro/runner_test.go` | ADD | 脚本 DSL 限制测试 |
+| `security/guard.go` | ADD | 目标校验、metadata 拒绝、DNS rebinding 防护 |
+| `security/guard_test.go` | ADD | 安全策略与拨号校验测试 |
+| `selection/policy.go` | ADD | 内置工作负载策略与注册表 |
+| `selection/decision.go` | ADD | 路径决策引擎 |
+| `selection/decision_test.go` | ADD | 策略差异/迟滞/降级恢复测试 |
+| `scoring/summary.go` | ADD | 百分位/抖动/丢包等汇总函数 |
+| `scoring/summary_test.go` | ADD | 汇总函数测试 |
+| `storage/records.go` | ADD | 路径/推荐/反馈记录与辅助保留 |
+| `scheduler/periodic.go` | ADD | 自适应/懒探测/空闲暂停/Trigger |
+| `scheduler/periodic_test.go` | ADD | 周期调度测试 |
+| `scheduler/paths_test.go` | ADD | 路径作业拨号/预算/超时测试 |
+| `observability/redact/target.go` | ADD | 目标地址脱敏辅助 |
+| `adapters/generic/generic.go` | KEEP | 宿主中立适配器（非 Core import，供集成方使用） |
+| `adapters/generic/session.go` | KEEP | 测量/推荐/应用/刷新会话 |
+| `adapters/generic/generic_test.go` | KEEP | 路径级路由证明测试 |
+| `adapters/standalone/host.go` | EXTRACT | 参考直连宿主，不进入 Core |
+| `adapters/standalone/host_test.go` | EXTRACT | 参考宿主集成测试 |
+| `cmd/phlogo-demo/main.go` | EXTRACT | 可运行 demo |
+| `examples/config/local-demo.json` | EXTRACT | 本机回环示例配置 |
+| `examples/config/public-demo.json` | EXTRACT | 公网直连示例配置 |
+| `examples/integrations/generic_host.go` | EXTRACT | 可编译的 `generic.Host` 示例 |
+| `examples/README.md` | EXTRACT | 示例说明 |
+
+### 新增文件清单（按包）
+
+- `domain/`: `path.go`, `observation.go`, `path_test.go`
+- `measurement/`: `budget.go`, `state_test.go`
+- `measurement/netmacro/`: `stun.go`, `stun_test.go`
+- `measurement/scriptmacro/`: `runner_test.go`
+- `security/`: `guard.go`, `guard_test.go`
+- `selection/`: `policy.go`, `decision.go`, `decision_test.go`
+- `scoring/`: `summary.go`, `summary_test.go`
+- `storage/`: `records.go`
+- `scheduler/`: `periodic.go`, `periodic_test.go`, `paths_test.go`
+- `observability/redact/`: `target.go`
+- `adapters/generic/`: `generic.go`, `session.go`, `generic_test.go`
+- `adapters/standalone/`: `host.go`, `host_test.go`
+- `cmd/phlogo-demo/`: `main.go`
+- `examples/`: `config/local-demo.json`, `config/public-demo.json`,
+  `integrations/generic_host.go`, `README.md`
+
+### 就地修改的既有文件（非新增）
+
+以下文件本轮被修改但没有改包名或模块路径：`config/config.go`、
+`config/config_test.go`、`engine/contract.go`、`engine/contract_test.go`、
+`measurement/defaults/registry.go`、`measurement/executor.go`、
+`measurement/netmacro/netmacro.go`、`measurement/registry.go`、
+`measurement/scriptmacro/runner.go`、`observability/redact/redact_test.go`、
+`scheduler/scheduler.go`、`storage/store.go`、`storage/store_test.go`。
+`go.mod` 模块路径仍为 `github.com/takomitkm/Phlogo`，直接依赖仍只有
+`github.com/google/uuid v1.6.0`。
+
+### 新增文件总量
+
+`go list ./...` 报告 18 个包；本节表格列出的是本轮新增的 Go 源文件、测试、
+示例与配置。历史 Rust crate 清单已不适用于当前工作树，不能再作为代码盘点依据。

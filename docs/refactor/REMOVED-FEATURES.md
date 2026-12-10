@@ -91,3 +91,14 @@
 - 恢复整个提交：`git revert <trim-commit>`（追加反向提交，不改历史）
 - 旧提交历史：`git log --oneline archive`
 - 旧构建/测试：checkout archive 后按旧 CI 运行；不要在 archive 上提交或 force push
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前状态；本节以上的内容是历史记录（Rust 裁剪阶段的删除记录），不代表当前实现。
+
+- **本轮没有删除任何功能、文件或历史文档。** 路径模型、决策引擎、适配器、调度器扩展、安全守卫、预算与存储记录都是追加实现；既有 Go 文件只做就地扩展。
+- **`archive` 分支与 `docs/archive/` 未删除、未改写。** 历史 Rust 资料仍可通过 `git show archive:<path>` 查看。
+- **没有删除 `domain.Node`、`selection.Selector`、`engine` 节点时代接口或既有存储的 `runs` 集合。** 节点时代 API 与旧 JSON 记录继续可用。
+- **没有删除 CI 工作流步骤。** `.github/workflows/go-verify.yml` 仍包含 gofmt/vet/build/test/race/bench smoke/fuzz smoke。
+- **没有对用户数据库执行写、删、迁移或备份操作。** 本仓库当前也没有外部数据库；`storage.Store` 只管理自己的 JSON 文档。
+- 本节是 `docs/refactor/` 的追加记录；若未来需要删除路径/决策相关组件，应另起记录并给出可恢复路径，而不是改写本节或历史章节。

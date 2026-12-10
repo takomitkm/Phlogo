@@ -32,6 +32,10 @@ jobs:
         run: go test ./...
       - name: go test race
         run: go test -race ./...
+      - name: adapter integration
+        run: go test ./adapters/... -race -v
+      - name: ewma golden fixture
+        run: go test ./scoring -run '^TestEWMABaselineFixture$' -v
       - name: go benchmark smoke
         run: go test -run '^$' -bench . -benchtime=1x ./...
       - name: go fuzz smoke

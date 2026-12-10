@@ -54,3 +54,20 @@
 4. **`payload-crypto`**：若新产品保存节点/路径凭据，直接复用；否则未来可 DEFER/REMOVE。
 5. **`vproxy-adapter` + `domain`**：代理配置兼容导入工具，适合放在 Host Adapter/兼容层，不进入核心。
 6. **`filter`**：通用过滤原语；新引擎可按新字段重建白名单，避免直接复用旧 SQL 映射。
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前状态；本节以上的内容是历史记录（Rust 裁剪阶段的保留清单），不代表当前实现。以下保留项均在当前 Go 工作树中可核对。
+
+| 保留项 | 证据 | 状态 |
+|---|---|---|
+| **`ewma-v1` 冻结** | `scoring/engine.go` 的 `ScoreVersion = "ewma-v1"` 与 `ComputeScore` 未改；`scoring/engine_test.go` `TestEWMABaselineFixture` 仍断言 `0.967722`（容差 `1e-6`） | 未改变；实时路径排序不使用 EWMA |
+| **Matrix/Macro 共享执行** | `measurement/executor.go` 仍按 `(macro, node/path, generation, params)` 共享一次宏执行；`measurement/measurement_test.go` `TestExecutorSharesMacroExecution` | 保留；路径请求复用同一执行器 |
+| **legacy Selector** | `selection/selection.go` 与 `selection/selection_test.go` 未改；`selection/selection_test.go` 继续验证初始选择/迟滞/failover | 保留，供节点时代调用方使用 |
+| **`domain.Node` 与节点身份** | `domain/node.go`、`domain/catalog.go`、`domain/state.go`；`domain/domain_test.go` | 未改；路径 API 是追加层 |
+| **存储 `runs` 兼容** | `storage/store.go` 保留 `RunRecord` 旧字段名与 `runs` 键；`storage/store_test.go` `TestStoreLoadsLegacyRunsOnlyFile` | 保留；新集合为可选键 |
+| **节点时代 engine 接口** | `engine/contract.go` 保留 `StreamDialer`/`PacketDialer`/`NetworkStreamDialer`/`CatalogSource`/`OptimizationSink` | 保留；路径接口并列新增 |
+| **观测脱敏** | `observability/redact/redact.go` 与 `redact_test.go`；新增 `target.go` 为追加 | 保留并扩展 |
+| **配置旧字段** | `config/config.go` 保留 `selection.min_score`/`keep_current_if_healthy` 等旧字段；新字段追加 | 保留；缺失新字段时使用默认值 |
+
+说明：上述保留不等于“所有未来能力已实现”。daemon、代理引擎适配器、netem 自动场景等仍为 DEFER，见 `docs/implementation/ROADMAP.md`。

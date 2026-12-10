@@ -148,3 +148,61 @@ worker: anyhow, apalis, apalis-sql, axum, chrono, futures-util, serde, serde_jso
 5. **`worker → checker-miaospeed` / `worker → vproxy-adapter` / `worker → fetch`（normal）**：worker 是旧产品编排层；检查、解析、抓取三者本身是叶子/近叶子，适合作为「可选 Adapter」或独立组件保留。
 6. **`scoring → sqlx`（direct external）但没有 `scoring → database`（normal）**：算法核心已经通过 `persist.rs` 与纯 `engine.rs` 分开；`engine.rs` 只依赖标准库数学与 serde，适合 EXTRACT 为无数据库核心。
 7. **dev-only `distribution ↔ vproxy-adapter` 循环**：`distribution` 的 `vproxy-adapter` 是 dev-dependency（example `uri_export`），`vproxy-adapter` 的 `distribution` 也是 dev-dependency（测试）。删除任一 crate 时需同步清理对方的 dev-dependency，否则 `cargo metadata` 会报缺包。
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前 Go 依赖图；本节以上的内容是历史记录（Rust 阶段依赖图），不代表当前实现。依赖事实来自 `go list` 与源码 import 扫描。
+
+### 新增内部边
+
+方向为「依赖者 → 被依赖者」，只列非测试 import：
+
+| 依赖者 | 被依赖者 | 证据 |
+|---|---|---|
+| `adapters/generic` | `domain`, `engine`, `measurement`, `security`, `selection`, `storage` | `adapters/generic/generic.go`、`session.go` |
+| `adapters/standalone` | `domain`, `engine` | `adapters/standalone/host.go` |
+| `cmd/phlogo-demo` | `adapters/generic`, `adapters/standalone`, `config`, `domain`, `measurement`, `measurement/defaults`, `security`, `selection`, `storage` | `cmd/phlogo-demo/main.go` |
+| `scheduler` | `domain`, `engine`, `measurement`, `security`, `storage` | `scheduler/scheduler.go`、`periodic.go` |
+| `selection` | `domain`, `engine`, `scoring` | `selection/decision.go`、`policy.go`、`selection.go` |
+| `storage` | `domain` | `storage/store.go`、`records.go` |
+| `config` | `security` | `config/config.go` |
+| `measurement` | `domain`, `security`, `measurement/netmacro`, `measurement/scriptmacro` | `measurement/executor.go`、`registry.go` |
+
+补充事实：
+
+- 组合方向：`cmd/phlogo-demo → adapters/standalone` 与 `cmd/phlogo-demo →
+  adapters/generic`；两个 adapter 都依赖 `engine`/`domain`（`adapters/generic`
+  还依赖 `measurement`/`security`/`selection`/`storage`）。Core 位于链条下方，
+  不反向 import 任何 adapter。
+- `domain`、`scoring`、`security` 不 import 任何 Phlogo 内部包。
+- `engine` 只 import `domain`。
+- `observability` import `domain` 与 `observability/redact`。
+- 测试文件额外 import 不构成运行时边：`adapters/generic` 测试还 import
+  `measurement/defaults`；`adapters/standalone` 测试还 import
+  `adapters/generic`、`measurement`、`measurement/defaults`、`selection`。
+
+### Core 仍不 import adapters
+
+Core 包（`domain`、`engine`、`measurement/...`、`scheduler`、`storage`、
+`scoring`、`selection`、`security`、`config`、`observability/...`）不依赖
+`adapters/generic` 或 `adapters/standalone`；适配器单向依赖 Core，`cmd/` 负责组合。
+
+`CORE_CLEAN` 检查命令与实测输出：
+
+```bash
+go list -deps ./domain ./engine ./measurement/... ./scheduler ./storage ./scoring ./selection ./security ./config ./observability/... \
+  | grep "Phlogo/adapters" && echo VIOLATION || echo CORE_CLEAN
+```
+
+```text
+CORE_CLEAN
+```
+
+（2026-12-11 在 WSL2、go1.26.8 linux/amd64 实测；无 adapters 依赖命中。）
+
+### 模块与外部依赖
+
+- 模块路径：`github.com/takomitkm/Phlogo`（`go.mod`）。
+- Go 版本声明：`go 1.26.0`。
+- 直接外部依赖：仅 `github.com/google/uuid v1.6.0`。
+- 未引入代理引擎、数据库驱动、消息队列或加密传输库。

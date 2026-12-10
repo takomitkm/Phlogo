@@ -1,29 +1,65 @@
 # Dependency Boundaries
 
+> 状态：当前架构
+> 证据基准：working tree 2026-12-11
+
 ## Rules
 
 1. `domain` imports no Phlogo package.
 2. `engine` imports `domain` only.
-3. `measurement` imports `domain` and `engine`; it imports no adapter package.
-4. `scheduler` imports `domain`, `engine`, `measurement`, `storage`.
-5. `scoring` imports only standard library (plus existing baseline code).
-6. `selection` imports `domain` and `scoring`.
-7. `config` is standalone configuration data.
-8. `observability` is standalone.
-9. No package imports `mihomo`, `xray`, `sing-box`, or a MiaoSpeed client.
+3. Core packages (`domain`, `engine`, `measurement`, `scheduler`, `storage`,
+   `scoring`, `selection`, `security`, `config`, `observability`) never import
+   `adapters/`.
+4. `adapters/` imports Core, never the reverse.
+5. `cmd/` may import both.
+6. No cyclic imports.
 
-## Verification commands
+## Actual edges
+
+| From | To (Phlogo) |
+|---|---|
+| `engine` | `domain` |
+| `measurement` | `domain`, `security` |
+| `measurement/netmacro` | `measurement` |
+| `measurement/scriptmacro` | `measurement` |
+| `measurement/defaults` | `measurement`, `netmacro`, `scriptmacro` |
+| `scheduler` | `domain`, `engine`, `measurement`, `security`, `storage` |
+| `storage` | `domain` |
+| `selection` | `domain`, `engine`, `scoring` |
+| `config` | `security` |
+| `observability/redact` | `domain` |
+| `adapters/generic` | `domain`, `engine`, `measurement`, `security`, `selection`, `storage` |
+| `adapters/standalone` | `domain`, `engine` |
+| `cmd/phlogo-demo` | all of the above |
+
+## Enforced check
 
 ```bash
-go list -deps ./... | sort -u
-go mod graph
-go mod why -m all
-rg -n 'mihomo|xray|sing-box|miaospeed' --glob '*.go' .
+go list -deps ./domain ./engine ./measurement ./scheduler ./storage ./scoring \
+  ./selection ./config ./observability ./security | grep -E '(^|/)adapters(/|$)'
 ```
 
-The expected result is no proxy-engine import. Test-only fakes live in
-`engine/contract_test.go`; they implement the contract shape and are not
-production adapters.
+The command must print nothing (`CORE_CLEAN`). CI runs `go vet`/`go build`/tests,
+which also fail on an illegal import cycle.
+
+## External dependencies
+
+| Module | Version | Purpose | Why not stdlib |
+|---|---|---|---|
+| `github.com/google/uuid` | v1.6.0 | UUIDv5 path/node IDs, random recommendation IDs | Go stdlib has no UUID package; UUID is the established opaque-ID format |
+
+Nothing else is a direct dependency. `go.sum` contains only this module and its
+transitive requirements. License and source notes are in `LICENSING.md` and
+`docs/THIRD_PARTY.md`.
+
+## Boundary exceptions
+
+- `config` imports `security` to convert `SecurityConfig` into a
+  `security.Policy`. Both are Core packages; this is a data conversion, not a
+  runtime coupling.
+- `adapters/standalone` imports `domain`/`engine` because it is a reference host;
+  it does not import `selection` and does not reimplement scoring.
+- Test fakes live in `_test.go` files and are not exported as production code.
 
 ## Removed packages
 

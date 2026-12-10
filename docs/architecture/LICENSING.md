@@ -1,5 +1,8 @@
 # Licensing
 
+> 状态：当前架构
+> 证据基准：working tree 2026-12-11
+
 ## Project
 
 Phlogo is licensed under **AGPL-3.0** (see `LICENSE`).
@@ -8,21 +11,33 @@ Phlogo is licensed under **AGPL-3.0** (see `LICENSE`).
 
 Current Core uses only:
 
-- `github.com/google/uuid` — BSD-3-Clause (node IDs).
+- `github.com/google/uuid` — BSD-3-Clause (UUIDv5 path/node IDs, random IDs).
 
 The standard library covers networking, HTTP, JSON, crypto hashing and storage.
-If additional dependencies are introduced, update `docs/THIRD_PARTY.md` and this
-file with license and purpose before use.
+Any new dependency must update `docs/THIRD_PARTY.md` and this file with license,
+purpose, maintenance status and alternatives before use.
+
+## Research material
+
+`docs/research/` is reference material provided with the task. It is not compiled
+or linked. Its descriptions of upstream projects keep their original evidence
+levels and do not change this project's license.
 
 ## MiaoSpeed reference
 
-MiaoSpeed is used as a **reference for measurement ideas and metric names**, not
-as a code dependency. This repository does not contain a MiaoSpeed WebSocket
-client in Core and does not link MiaoSpeed code. Historical Rust/Go port notes
-are in `docs/refactor/` and `docs/golang-port/`; they are not part of the current
-runtime.
+MiaoSpeed is a **reference for measurement ideas and metric names**, not a code
+dependency. No MiaoSpeed client, WebSocket protocol implementation or source code
+is linked into Core. MiaoSpeed is AGPL-3.0; referencing its semantics does not
+imply code reuse.
 
 ## No engine dependencies
 
-No Mihomo, Xray, sing-box, or other proxy engine is imported by Core. Future
-adapters remain separate modules and own their licensing obligations.
+No Mihomo, Xray, sing-box or other proxy engine is imported by Core. There are no
+host adapter directories in this version. Future adapters remain separate modules
+and own their licensing obligations; calling an external process or protocol does
+not exempt a reimplementation from license obligations.
+
+## Evidence-level discipline
+
+Open PRs and discussions cited in `REFERENCE-RESEARCH.md` are design references,
+not shipped capabilities; no code from them is included.

@@ -127,3 +127,41 @@ origin	https://github.com/takomitkm/Phlogo.git (push)
 3. **docs/rebuild 规模**：实际为 19 个阶段页 + 审计/等价性/协议覆盖文档（共 40+ 文件），比计划骨架中的 `docs/rebuild/` 清单更完整。
 4. **`CheckResult` 是 Gnosis 侧类型**：`crates/checker-miaospeed/src/types.rs:42` 明确注释 “Not MiaoSpeed-native shapes.”；`SubmitRequest` 字段为 `run_id/checker_tag/vendor/presets/nodes`，与计划核对项一致，但 `nodes` 元素是 `VendorNode { internal_node_id, vendor_id, payload }`，不是直接协议节点。
 5. **当前 `main` 已包含大量后续功能**（管理 UI、订阅热路径、P2-07 验收测试等），并非早期骨架；裁剪必须基于当前源码而非计划里的假设。
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前状态；本节以上的内容是历史记录（Rust 裁剪前的盘点），不代表当前实现。当前的权威架构说明见 `docs/architecture/README.md`，实现状态见 `docs/implementation/ROADMAP.md`。
+
+### 新增包与文件
+
+| 包/文件 | 角色 |
+|---|---|
+| `domain/path.go` | `PathTemplate`、`PathInstance`、`Hop`、`TargetScope`、`PathSnapshot`、`DiffPaths`、校验生命周期与失效原因 |
+| `domain/observation.go` | `MetricState`（measured/zero/unknown/failed/unsupported）、`MeasurementScope`、`Provenance`、`Observation`、`PassiveSample`、`NetworkEvent`、`PathChange`、`Workload` |
+| `selection/policy.go` | 工作负载策略：`online_game`、`voice`、`video`、`download`、`web`、`general_vpn`；硬约束、字典序 rank keys、权重指标 |
+| `selection/decision.go` | 五阶段决策：硬约束 → 置信度/探索 → 字典序排序 → 相对迟滞/驻留/冷却/确认 → 失败降级/恢复；输出 Top-N、权重与原因 |
+| `security/guard.go` | 目标 allow/deny、端口/CIDR 策略、metadata CIDR 拒绝、DNS rebinding 检查（先解析并校验所有地址，再拨已校验 IP） |
+| `measurement/budget.go` | 全局/每路径滚动字节预算，预留与退还 |
+| `measurement/netmacro/stun.go` | STUN binding、RFC 5780 mapping/filtering 分类；仅当 mapping 与 filtering 都可测时才给出 NAT type，否则 `unknown` + 原因 |
+| `scheduler/periodic.go` | 自适应间隔、`FreshFor` 懒探测、`SetDemand`/`IdleTimeout` 空闲暂停、`Trigger` |
+| `storage/records.go` | `PathRecord`、`RecommendationRecord`、`FeedbackRecord`、`Trend`、辅助记录保留 |
+| `engine/contract.go`（就地扩展） | 路径目录/拨号/探测/被动遥测/网络变化/路径变化/选择状态与反馈接口；节点时代接口保留 |
+| `adapters/generic/` | 宿主中立的 `Host`/`Adapter`/`Session`；路径级 dial，无直连回退 |
+| `adapters/standalone/` | 参考宿主：绑定本地 IP/地址族的真实直连路径，带拨号审计 |
+| `cmd/phlogo-demo/` | 可运行示例；真实 socket，服务端控制延迟/断连，明确只验证直连路径 |
+| `examples/` | `config/*.json` 与 `integrations/generic_host.go` 集成样例 |
+| `scoring/summary.go` | 百分位/中位数/均值/抖动/丢包/突发丢包/相对增益/归一化等汇总函数 |
+| `observability/redact/target.go` | 目标地址脱敏辅助 |
+
+### 路径中心运行环
+
+1. 宿主适配器发布同一 generation 的 `domain.PathInstance`，并如实声明每路径能力。
+2. 调度器或适配器显式选择路径，构造该路径的地址感知 dial 函数（节点级 dialer 不允许冒充路径 dialer）。
+3. 测量执行矩阵；每个结果带四态值与 `domain.Provenance`。
+4. 结果持久化并以 path ID 为键摄入 observation 序列。
+5. `selection.DecisionEngine` 依次做硬约束、置信度门控、工作负载字典序排序，再应用迟滞/驻留/冷却/确认与失败/恢复状态。
+6. 输出推荐（Top-N + 权重 + 排除原因 + 有效期）；宿主决定是否应用，应用结果回传为 feedback。
+
+### Node 模型不变
+
+`domain.Node`、`ComputeIdentity`、`CatalogSnapshot`、`DiffCatalog` 以及节点时代的 `selection.Selector`、`engine.StreamDialer`/`PacketDialer` 均未改动；路径 API 是追加层。节点级测量仍可用，不应被描述为已被路径模型取代。

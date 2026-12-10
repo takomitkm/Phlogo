@@ -4,60 +4,97 @@
 
 # Phlogo
 
-> **Universal Proxy Measurement & Path Selection Core**
+> **Universal Network Path Measurement and Optimization Backend**
 >
-> Phlogo is an engine-independent core for proxy network measurement, scoring
-> and path selection. Proxy engines (Mihomo, Xray, sing-box, …) are future
-> adapters; this repository contains **Core only**.
+> Phlogo is an engine-independent core for network path measurement, scoring and
+> path selection. A host supplies candidate paths and path-aware dialers; Phlogo
+> measures through them, decides explainably, and returns an ordered set with
+> weights and reasons. Phlogo never carries user traffic.
 
-## Architecture
+## What is implemented
 
-- **Engine Contract** — small optional interfaces in `engine/`; no engine import.
-- **Domain** — Phlogo-owned node identity, catalog snapshots, generations,
-  optimization targets (`domain/`).
-- **Measurement** — Matrix/Macro definitions and real local executors
-  (`measurement/`, `measurement/netmacro`, `measurement/scriptmacro`).
-- **Scheduler** — concurrency budgets, retries, cancellation, progress,
-  generation checks (`scheduler/`).
-- **Storage** — lightweight local JSON measurement history (`storage/`).
-- **Scoring / Selection** — audited `ewma-v1` baseline + multi-metric scoring,
-  hard filters and hysteresis (`scoring/`, `selection/`).
-- **Config / Observability** — `config/`, `observability/`.
+- **Path domain model** — `PathTemplate` / `PathInstance` / `Hop` / `TargetScope`
+  with structural identity, revisions, generations and validation lifecycle
+  (`domain/path.go`).
+- **Observation model** — `measured` / `zero` / `unknown` / `failed` /
+  `unsupported`, mandatory provenance and measurement scope
+  (`domain/observation.go`).
+- **Engine Contract** — small optional node-era and path-era interfaces in
+  `engine/`; unsupported capabilities return `ErrCapabilityUnsupported`.
+- **Measurement** — Matrix/Macro execution with shared macro runs, real HTTP,
+  bounded throughput, UDP/STUN/NAT classification, GeoIP, IP stack and a
+  restricted arithmetic script DSL (`measurement/`).
+- **Scheduler** — heavy/light budgets, per-path concurrency, retries, cancellation,
+  periodic/adaptive/lazy/idle probing and generation checks (`scheduler/`).
+- **Storage** — local JSON runs, path metadata, recommendations and feedback
+  (`storage/`).
+- **Decision engine** — hard constraints → confidence/exploration → workload
+  lexicographic ranking → relative hysteresis/dwell/cooldown/confirmations →
+  failure degradation and recovery → Top-N + weights + reasons
+  (`selection/`). The audited `ewma-v1` profile remains frozen and is not a
+  real-time ranking key.
+- **Adapters** — `adapters/generic` (host-neutral) and `adapters/standalone`
+  (reference direct-path host); `cmd/phlogo-demo` is runnable.
 
-```text
-adapter (future) ──implements──► engine/ contract
-                                     ▲
-domain ◄── measurement ◄── scheduler ◄── storage
-   ▲            ▲
- scoring ◄── selection
-```
-
-## Current status
-
-This phase implements the Core and its contract. **No Mihomo, Xray, or sing-box
-adapter is implemented**, and no proxy configuration parser or MiaoSpeed
-WebSocket protocol is part of Core. Measurement executors are exercised with
-local fake engines/local test servers.
-
-## Verify
+## Quick start
 
 ```bash
+# Build and test
 gofmt -l .
 go vet ./...
+go build ./...
 go test ./...
 go test -race ./...
-go build ./...
+
+# Embedded loopback demo: real sockets, server-side delay/drop phases,
+# shows initial selection, confirmed switch, failover and recovery.
+go run ./cmd/phlogo-demo -local
+
+# Config-driven demo against a local HTTP server
+python -m http.server 8080 &
+go run ./cmd/phlogo-demo -config examples/config/local-demo.json
+
+# Public-network demo (direct paths only)
+go run ./cmd/phlogo-demo -config examples/config/public-demo.json
 ```
 
-GitHub Actions additionally runs a benchmark smoke and a short fuzz smoke
-(`.github/workflows/go-verify.yml`).
+The demo validates **direct paths only**. It does not claim proxy-tunnel
+end-to-end quality, and it never fakes a measurement with fixed latency or random
+data.
+
+## Status and scope
+
+- **No Mihomo, Xray or sing-box adapter is implemented**; there are no empty
+  adapter directories for them, and no engine dependency is imported.
+- No proxy configuration parser, no MiaoSpeed WebSocket protocol, no admin API, no
+  PostgreSQL/Redis/message queue, no daemon.
+- IPv6 STUN classification, QUIC handshake probing, multi-hop orchestration,
+  connection migration, MPTCP and a script sandbox are explicitly deferred; see
+  [ROADMAP](docs/implementation/ROADMAP.md).
+
+## Write your own adapter
+
+1. Implement `generic.Host`: identity/capabilities, one generation, paths, and
+   `DialStream`/`DialPacket` that really route through the requested path.
+2. Build `generic.Adapter` and `generic.Session` with a matrix executor and a
+   `selection.DecisionEngine`.
+3. Measure per path, call `Recommend`, and return/apply the recommendation.
+4. Optionally implement `generic.SelectionApplier` and report feedback.
+
+Start from [`examples/integrations/generic_host.go`](examples/integrations/generic_host.go)
+and the adapter docs in [`docs/adapters/`](docs/adapters/README.md).
 
 ## Documentation
 
 - [Architecture index](docs/architecture/README.md)
-- [Implementation report](docs/architecture/IMPLEMENTATION-REPORT.md)
+- [Path model](docs/architecture/PATH-MODEL.md) ·
+  [Decision engine](docs/architecture/DECISION-ENGINE.md) ·
+  [Measurement engine](docs/architecture/MEASUREMENT-ENGINE.md) ·
+  [Security](docs/architecture/SECURITY.md)
+- [Adapter development](docs/adapters/ADAPTER-DEVELOPMENT.md)
+- [Implementation report](docs/implementation/IMPLEMENTATION-REPORT.md)
 - [Third-party inventory](docs/THIRD_PARTY.md)
-- Historical records: [Rust trim](docs/refactor/) · [Rust→Go port](docs/golang-port/) · [Legacy product](docs/archive/)
+- Historical records: [Rust trim](docs/refactor/) · [Rust→Go port](docs/golang-port/) · [Legacy product](docs/archive/) · [Research notes](docs/research/)
 
 ## License
 

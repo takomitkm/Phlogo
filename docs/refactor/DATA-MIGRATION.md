@@ -74,3 +74,38 @@
 3. 旧订阅 token 的存续：token 哈希不可逆，若需保持旧订阅 URL 可用，必须保留原 token 明文或重新签发（需用户决定）。
 4. 旧 `subscription_profiles` / `sponsors` / `format_configs` 是否有需要手工迁移的业务配置。
 5. 未来新存储选型（SQLite/sled/redb/内存）尚未决定；本阶段不引入。
+
+## 2026-12-11 后续改造更新（路径模型与决策引擎）
+
+本节记录 working tree 2026-12-11（HEAD `f183754`）的当前数据情况；本节以上的内容是历史记录（Rust 旧数据库审计），不代表当前实现。当前 Go Core 没有 PostgreSQL、任务队列或外部数据库；持久化只有 `storage.Store` 的单个 JSON 文档。详见 `docs/implementation/MIGRATION.md`。
+
+### 追加式 JSON 集合
+
+`storage/store.go` 的 `storeData` 当前包含：
+
+| JSON 键 | 类型 | 兼容性 |
+|---|---|---|
+| `runs` | `[]RunRecord` | 旧键名保留；旧字段名保留 |
+| `paths` | `[]PathRecord` | 新增，`omitempty` |
+| `recommendations` | `[]RecommendationRecord` | 新增，`omitempty` |
+| `feedback` | `[]FeedbackRecord` | 新增，`omitempty` |
+
+旧文件 `{"runs":[...]}` 仍可加载（`TestStoreLoadsLegacyRunsOnlyFile`）。空的新集合在写回时省略，不会把旧文件改写成不兼容结构。
+
+### 旧记录语义
+
+- `RunRecord.State` 从本轮起记录四态结果；**空字符串表示旧写入方（legacy）没有记录状态，不表示 `zero`**。
+- 旧 `RunRecord` 字段名（`id`/`task_id`/`node_id`/`matrix_id`/`generation`/`value`/`error`/`timestamp`/`metadata`）不变；新字段（`path_id`/`path_revision`/`state`/`confidence`/`valid_until`/`provenance`）为可选。
+- 新 `Save` 接受仅有 `PathID` 的记录；旧 `Save` 要求 `NodeID` 非空。这是写入侧扩展，不改变旧记录读取。
+
+### 保留默认值
+
+- run 记录：默认 90 天 / 50 万条（旧默认 14 天 / 10 万条）。
+- 辅助记录（paths/recommendations/feedback）：默认 90 天 / 10 万条。
+- 0 表示关闭裁剪；存储不会自动删除用户数据库文件，只在配置了正的保留上限时裁剪文档内记录。
+- 旧配置若显式设置 `max_age_minutes`/`max_records`，继续按显式值执行；未设置时采用新默认值（保留更久）。
+
+### 回滚与未决
+
+- 旧二进制读取新文件时忽略未知 JSON 键，但旧二进制回写只保留自己的 `storeData`，会丢掉 `paths`/`recommendations`/`feedback` 及新 `RunRecord` 字段；回滚前应备份 JSON 文件，具体步骤见 `docs/implementation/MIGRATION.md`。
+- 本节不把 Rust 阶段的 PostgreSQL 表结构、`PHLOGO_PAYLOAD_KEY` 或旧订阅迁移结论套用到 Go Core；那些内容仅作为历史记录保留。

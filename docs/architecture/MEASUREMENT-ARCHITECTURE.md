@@ -1,47 +1,25 @@
 # Measurement Architecture
 
-## Matrix
+> 状态：当前架构（本页为入口摘要，权威内容见 `MEASUREMENT-ENGINE.md`）
+> 证据基准：working tree 2026-12-11
 
-A Matrix is a metric definition in `measurement.Matrix`:
+The measurement layer is documented in one authoritative place:
 
-- ID, version, unit, value kind (float/bytes/bool/string/series);
-- optional min/max range;
-- owning Macro ID and output key;
-- descriptions/failure semantics.
+- `MEASUREMENT-ENGINE.md` — Matrix/Macro model, four-state results, provenance,
+  macros, budgets and limitations.
+- `MEASUREMENT-CATALOG.md` — the matrix catalog and capability requirements.
+- `MACRO-EXECUTION.md` — sharing, state classification, HTTP/speed/UDP/STUN/script
+  execution details.
 
-Matrix definitions live in `measurement/defaults/registry.go`. A Matrix never
-contains networking or scheduling logic.
+Quick summary:
 
-## Macro
+- A matrix is a metric definition; a macro is a reusable execution unit.
+- One macro execution is shared by all matrices that reference it for the same
+  node/path, params and generation.
+- Results carry `measured` / `zero` / `unknown` / `failed` / `unsupported` plus
+  provenance; zero is never unknown.
+- Active probes are bounded by byte, duration, concurrency and budget limits.
 
-A Macro is a reusable execution unit implementing `measurement.MacroExecutor`.
-One Macro can produce multiple Matrix values; many Matrices can share one Macro
-execution. `measurement.Executor.Run` groups requested matrices by
-`(macro, node, generation, params)` and caches shared output within one run.
-
-## Registry
-
-`measurement.NewRegistry`:
-
-- `RegisterMacro` — add an executor (unique ID);
-- `RegisterMatrix` — add a Matrix referencing a registered Macro;
-- `Matrix`/`Matrices` — lookup and catalog enumeration;
-- `NewExecutor(registry).Run` — execute a matrix set with per-matrix error
-  isolation and shared macro execution.
-
-## Macro inputs
-
-`measurement.MacroInput` contains only non-sensitive data: node ID, endpoint,
-params, and `DialStream`/`DialPacket` closures provided by the scheduler from the
-Engine Contract. No credential field exists.
-
-## Implemented macros
-
-`measurement/netmacro`: `http_stream`, `http_speed`, `udp_packet`, `geoip`,
-`ip_stack`. `measurement/scriptmacro`: `script_measure` (restricted arithmetic
-DSL, see [MACRO-EXECUTION.md](MACRO-EXECUTION.md)).
-
-## Error isolation
-
-A macro error becomes a per-matrix `Err`; unrelated matrices continue. The
-executor never treats a missing output as a successful zero.
+This file previously described the layer in detail; to avoid two authorities, the
+detail now lives in `MEASUREMENT-ENGINE.md`. Historical content is preserved in
+git history.

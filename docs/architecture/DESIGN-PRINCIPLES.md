@@ -1,31 +1,56 @@
 # Design Principles
 
-1. **Phlogo is the architecture center.** Domain names, errors, lifecycle and
-   measurement semantics are Phlogo's; they are not copies of an engine's API.
-2. **Small interfaces over one broad Engine interface.** `engine.CatalogSource`,
-   `engine.StreamDialer`, `engine.PacketDialer`, `engine.ConfigRevision`,
-   `engine.OptimizationSink` are independent. An adapter may implement a subset;
-   unsupported capabilities return `engine.ErrCapabilityUnsupported`.
-3. **No proxy engine dependency in Core.** Core imports the standard library and
-   its own packages only. No `mihomo`, `xray`, or `sing-box` import exists.
-4. **Credentials never enter Core.** Adapters supply non-sensitive identity keys;
-   Core's `domain.NodeDescriptor.IdentityKey` is stable identity material, not a
-   credential.
-5. **Missing measurement is not zero.** `scoring.ComputeMulti` keeps missing and
-   invalid metrics out of the weighted denominator and reports them explicitly.
-6. **No placeholder metrics.** Every Matrix in `measurement/defaults` is backed
-   by an executor that either performs a real operation or returns an explicit
-   error/unavailable result. Script execution is intentionally restricted.
-7. **Generations make stale work visible.** Catalog generations, target
-   generations and selection decisions must agree before a decision is applied.
-8. **Do not over-abstract.** There is no planned future adapter abstraction in
-   Core; only the minimal contract needed to exercise the Core with fakes.
+> 状态：当前架构
+> 证据基准：working tree 2026-12-11
 
-## Deliberate trade-offs
+1. **Engine-independent, host-neutral.** `domain/` owns the vocabulary. No proxy
+   engine package is imported, and no host type (Outbound, Proxy Group, Selector,
+   URLTest, Balancer, Observatory) is a Core domain object.
 
-- The local store is a JSON file, not a database, to keep Core dependency-free.
-- The script macro is a restricted arithmetic DSL, not an arbitrary scripting
-  runtime; it cannot access files, processes or the network. This is a safety
-  choice and a documented capability limit.
-- The measurement catalog maps MiaoSpeed-style metric names to Phlogo-defined
-  semantics; it does not reproduce the MiaoSpeed WebSocket protocol.
+2. **Small interfaces over frameworks.** The engine contract is a set of optional,
+   capability-based interfaces; a host implements only what it can do and returns
+   `ErrCapabilityUnsupported` otherwise. There is no god interface and no direct
+   dial fallback.
+
+3. **Standard library first.** `net.Conn`, `net.PacketConn`,
+   `context.Context` and `net/http` are used directly. The only external module is
+   `github.com/google/uuid`.
+
+4. **Explicit states, never sentinels.** Metrics are `measured` / `zero` /
+   `unknown` / `failed` / `unsupported`. Unknown is not `0`, unmeasured is not
+   healthy, and a failed probe is not a fast probe. `Observation.Validate` and
+   `MatrixResult.State` enforce this.
+
+5. **Honest scope.** Every observation carries `Provenance.Scope` and
+   `Observer`. Node latency is never labelled end-to-end path latency. A host
+   without a real path probe says so.
+
+6. **Constraints before ranking.** Hard constraints exclude ineligible paths and
+   record why (`ExcludedPath.Reasons`). Ranking is a workload policy of
+   lexicographic keys, not a single universal weighted sum.
+
+7. **Determinism and explainability.** Rankings tie-break by path ID; every
+   recommendation carries the policy ID, rank keys, weights, missing metrics,
+   freshness, confidence, validity window and re-evaluation conditions.
+
+8. **Stability over reactivity.** Relative switch margin, minimum dwell,
+   cooldown, confirmation quorum, failure degradation and a stricter recovery
+   threshold prevent oscillation. `ewma-v1` is a long-term profile, never a
+   real-time ranking key.
+
+9. **Identity is structural.** A path ID changes when entry/hops/transport/target/
+   constraints change; renaming does not. Node identity semantics are unchanged.
+   Credentials never enter Core.
+
+10. **Resource discipline.** Active probes are bounded by bytes, duration,
+    concurrency, per-path and global budgets. Heavy throughput jobs have a
+    separate budget so they cannot starve latency probes. Periodic probing can be
+    lazy, adaptive and idle-suspended.
+
+11. **No fake success and no placeholders.** Unsupported capabilities and deferred
+    features are explicit. Unknowns are `INVESTIGATE`, not guesses. Documentation
+    separates current implementation from future plans.
+
+12. **One authoritative definition.** One concept has one type and one document
+    section. Historical docs are preserved and labelled instead of being silently
+    rewritten.
