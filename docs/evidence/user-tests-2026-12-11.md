@@ -4,7 +4,7 @@
 
 - 全部测试二进制来自 GitHub Actions `E2E build` run `48670576469`（提交 `4b5fa8b`），未在本机编译。
 - Artifact：`phlogo-e2e-bundle`（163,569,463 bytes）；二进制 `tool_version=4b5fa8bf387b7aecd93b8022b1ea6719db2df552`。
-- 真实代理配置：使用 102 上运行中的 Mihomo 配置（52 个真实代理，3 个组，组名 `良心云`）的派生块格式副本。配置只存在于测试机临时目录与本地临时目录，**未提交到仓库、未上传 GitHub**；测试后清理。
+- 真实代理配置：使用 102 上运行中的 Mihomo 配置（52 个真实代理，3 个组：select / url-test / fallback）的派生块格式副本。配置只存在于测试机临时目录与本地临时目录，**未提交到仓库、未上传 GitHub**；测试后清理。
 
 ## 102（Debian 13，`debian-h61`）
 
