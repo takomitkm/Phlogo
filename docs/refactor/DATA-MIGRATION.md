@@ -77,7 +77,7 @@
 
 ## 2026-12-11 后续改造更新（路径模型与决策引擎）
 
-本节记录 working tree 2026-12-11（HEAD `f183754`）的当前数据情况；本节以上的内容是历史记录（Rust 旧数据库审计），不代表当前实现。当前 Go Core 没有 PostgreSQL、任务队列或外部数据库；持久化只有 `storage.Store` 的单个 JSON 文档。详见 `docs/implementation/MIGRATION.md`。
+本节记录 working tree 2026-12-11（HEAD `b046512`）的当前数据情况；本节以上的内容是历史记录（Rust 旧数据库审计），不代表当前实现。当前 Go Core 没有 PostgreSQL、任务队列或外部数据库；持久化只有 `storage.Store` 的单个 JSON 文档。详见 `docs/implementation/MIGRATION.md`。
 
 ### 追加式 JSON 集合
 

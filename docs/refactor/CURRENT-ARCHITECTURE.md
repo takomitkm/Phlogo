@@ -130,7 +130,7 @@ origin	https://github.com/takomitkm/Phlogo.git (push)
 
 ## 2026-12-11 后续改造更新（路径模型与决策引擎）
 
-本节记录 working tree 2026-12-11（HEAD `f183754`）的当前状态；本节以上的内容是历史记录（Rust 裁剪前的盘点），不代表当前实现。当前的权威架构说明见 `docs/architecture/README.md`，实现状态见 `docs/implementation/ROADMAP.md`。
+本节记录 working tree 2026-12-11（HEAD `b046512`）的当前状态；本节以上的内容是历史记录（Rust 裁剪前的盘点），不代表当前实现。当前的权威架构说明见 `docs/architecture/README.md`，实现状态见 `docs/implementation/ROADMAP.md`。
 
 ### 新增包与文件
 

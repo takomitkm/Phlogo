@@ -1,7 +1,7 @@
 # Test Strategy
 
 > 状态：当前实现
-> 证据基准：working tree 2026-12-11（HEAD f183754ecf2eee5ce5609d7169ca9f2dc8c6627a）
+> 证据基准：working tree 2026-12-11（HEAD b046512ecf2eee5ce5609d7169ca9f2dc8c6627a）
 
 This document describes the tests that exist in the working tree, what each
 category proves, and what is explicitly not tested. The test suite is ordinary

@@ -151,7 +151,7 @@ worker: anyhow, apalis, apalis-sql, axum, chrono, futures-util, serde, serde_jso
 
 ## 2026-12-11 后续改造更新（路径模型与决策引擎）
 
-本节记录 working tree 2026-12-11（HEAD `f183754`）的当前 Go 依赖图；本节以上的内容是历史记录（Rust 阶段依赖图），不代表当前实现。依赖事实来自 `go list` 与源码 import 扫描。
+本节记录 working tree 2026-12-11（HEAD `b046512`）的当前 Go 依赖图；本节以上的内容是历史记录（Rust 阶段依赖图），不代表当前实现。依赖事实来自 `go list` 与源码 import 扫描。
 
 ### 新增内部边
 

@@ -1,7 +1,7 @@
 # Product Boundary
 
 > 状态：当前架构
-> 证据基准：working tree 2026-12-11（HEAD `f183754` + 未提交改造）
+> 证据基准：working tree 2026-12-11（HEAD `b046512` + 未提交改造）
 
 PhlogoGnosis is an **engine-independent network path measurement and optimization
 backend**. It answers "which path should be used for this workload and target,

@@ -111,7 +111,7 @@ scoring             （无内部依赖）
 
 ## 2026-12-11 后续改造更新（路径模型与决策引擎）
 
-本节记录 working tree 2026-12-11（HEAD `f183754`）的当前真实结构；本节以上的内容是历史记录（Rust 裁剪完成时的结构），不代表当前实现。当前结构以 `go list ./...` 为准，并详见 `docs/refactor/CURRENT-ARCHITECTURE.md` 与 `docs/architecture/README.md`。
+本节记录 working tree 2026-12-11（HEAD `b046512`）的当前真实结构；本节以上的内容是历史记录（Rust 裁剪完成时的结构），不代表当前实现。当前结构以 `go list ./...` 为准，并详见 `docs/refactor/CURRENT-ARCHITECTURE.md` 与 `docs/architecture/README.md`。
 
 - 模块：`github.com/takomitkm/Phlogo`（`go.mod`，`go 1.26.0`）。
 - 包数量：18（`go list ./... | wc -l` 实测）。

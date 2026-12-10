@@ -43,6 +43,7 @@ credentials, WebSocket measurement protocols, or production host adapters.
 | `adapters/generic` | Host-neutral adapter + session | `generic.go`, `session.go` |
 | `adapters/standalone` | Reference direct-path host | `host.go` |
 | `cmd/phlogognosis-demo` | Runnable demo | `main.go` |
+| `cmd/phlogo-e2e` | Real-proxy validation harness (Mihomo) | `main.go`, `mihomo.go`, `config.go` |
 
 ## Dependency direction
 
@@ -54,6 +55,8 @@ cmd/phlogognosis-demo ──► adapters/standalone ──► adapters/generic �
        ├──► storage         │
        └──► config          ▼
                      measurement / scheduler / storage / selection / security
+
+cmd/phlogo-e2e ──► adapters/generic, measurement, selection, security
 
 scheduler ──► measurement, storage, engine, security
 selection ──► scoring, domain, engine

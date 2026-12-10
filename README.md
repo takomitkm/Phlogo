@@ -62,6 +62,25 @@ The demo validates **direct paths only**. It does not claim proxy-tunnel
 end-to-end quality, and it never fakes a measurement with fixed latency or random
 data.
 
+## Real proxy validation
+
+`cmd/phlogo-e2e` validates Phlogo against a real proxy core. Given a real Mihomo
+YAML, it derives a minimal isolated config, starts Mihomo, switches a Selector
+group to one real node per path, measures through the mixed-port SOCKS5 listener,
+probes the public exit IP and writes JSON evidence. It restores the original
+selection and never touches a running user instance.
+
+```bash
+go run ./cmd/phlogo-e2e -spawn ./mihomo -config /path/to/real-mihomo.yaml   -group <selector-group> -nodes 6 -workload general_vpn   -url https://www.gstatic.com/generate_204 -out evidence.json
+```
+
+GitHub Actions builds Linux/Windows binaries plus a matching Mihomo release
+(`.github/workflows/e2e-build.yml`). A school-machine run through the user's real
+Mihomo config is recorded in
+[E2E-REAL-PROXY.md](docs/implementation/E2E-REAL-PROXY.md): six real nodes, seven
+distinct public exits including the direct baseline, and a lowest-RTT
+recommendation.
+
 ## Status and scope
 
 - **No Mihomo, Xray or sing-box adapter is implemented**; there are no empty

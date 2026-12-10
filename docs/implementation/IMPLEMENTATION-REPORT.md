@@ -1,7 +1,7 @@
 # Implementation Report
 
 > 状态：当前实现（含验收与偏差）
-> 证据基准：working tree 2026-12-11；基线 `f183754`（main）
+> 证据基准：working tree 2026-12-11；基线 `b046512`（main）
 > 证据规则：每条结论可回指文件/函数或命令输出；未实现项显式标注。
 
 ## 0. Basic information
@@ -9,13 +9,15 @@
 - Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
-- End commit: `a9401bd` (unified PhlogoGnosis rename). Functional code landed in
-  `2946644` (core), `8fe3d71` (adapters/demo) and `9ca3c9b` (docs); `97ae08d`
-  recorded the first CI run. All pushes were fast-forwards. CI run `48597695348`
-  on the rename commit succeeded; earlier run `48594004435` also succeeded.
+- End commit: `b046512` (real-proxy E2E harness and Actions build). Functional
+  landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
+  `a9401bd` (unified PhlogoGnosis rename), `b046512` (E2E). All pushes were
+  fast-forwards. CI run `48597695348` (rename) and `48601815284` (final tip) passed;
+  E2E build run `48601816561` succeeded and produced the artifact used on the
+  school machine.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
-- Package count: 18 (`go list ./... | wc -l`).
+- Package count: 19 (`go list ./... | wc -l`), including `cmd/phlogo-e2e`.
 
 ## 1. Final architecture
 
@@ -225,8 +227,9 @@ go vet ./...          → exit 0
 go build ./...        → exit 0
 go test ./...         → 18 packages, all ok
 go test -race ./...   → all ok, no DATA RACE
-GitHub Actions runs 48594004435 (pre-rename) and 48597695348 (rename commit) →
-success (gofmt/vet/build/test/race/adapter/golden/bench/fuzz)
+GitHub Actions runs 48594004435 (pre-rename), 48597695348 (rename) and 48601815284
+(final tip) → success (gofmt/vet/build/test/race/adapter/golden/bench/fuzz).
+E2E build run 48601816561 → success (linux/windows binaries + bundled Mihomo).
 ```
 
 Test files cover domain/path identity, observation states, measurement sharing and
@@ -289,6 +292,29 @@ path, call `Recommend`, return/apply the recommendation and report feedback. The
 minimal future daemon HTTP surface is sketched in
 `docs/architecture/HOST-INTEGRATION-API.md` and is **not implemented**.
 
+## 22. Real proxy end-to-end validation
+
+**已完整实现并验证** for Mihomo on the school machine
+(`docs/implementation/E2E-REAL-PROXY.md`).
+
+`cmd/phlogo-e2e` derives an isolated minimal Mihomo config from a real YAML,
+starts Mihomo, switches a Selector group to one real node per path, measures
+through the mixed-port SOCKS5 listener with end-to-end provenance, probes public
+exit IPs, emits `phlogo-e2e/v1` evidence and restores the original selection.
+GitHub Actions workflow `e2e-build.yml` builds Linux/Windows binaries and bundles
+a matching Mihomo release; the school-machine run used that artifact
+(tool version `b046512`, Mihomo v1.19.34).
+
+Observed: 6 real nodes; direct egress `183.11.219.30`; proxy exits
+`85.234.83.209`, `95.85.94.15`, `85.234.83.223`, `18.163.15.196`,
+`16.163.165.218`, `16.163.203.181`; recommendation node-01 (lowest p50 365.1 ms)
+under `general-vpn-v1`; original selection restored.
+
+**尚未实现**: other cores (sing-box/Xray) were not tested. The old Sub-Store
+conversion sidecar (`deploy/substore-sidecar` at commit `44341ec`) is documented
+as the conversion path; its output is per-node lines and requires full config
+assembly plus a static per-path SOCKS host, which is not implemented.
+
 ## Acceptance matrix
 
 | # | Result | Evidence |
@@ -327,6 +353,8 @@ minimal future daemon HTTP surface is sketched in
 | A-32 comparison | Not performed | no comparable environment; stated |
 | A-33 deviations complete | Pass | §Deviations |
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
+| A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
+| A-36 other cores | Not performed | sing-box/Xray not tested; conversion tool identified and documented |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
 
@@ -334,6 +362,7 @@ minimal future daemon HTTP surface is sketched in
 |---|---|---|---|---|
 | D-001 | §1.4 C1 | Repository and module path now both `PhlogoGnosis` (renamed 2026-12-11 on user request) | Module path, imports, command dir, asset and active docs renamed | RESOLVED |
 | D-009 | Naming follow-up | User requested every current name use `PhlogoGnosis` | Renamed module path and imports, `cmd/phlogognosis-demo`, logo asset, active docs; historical records keep the old name with a note | RESOLVED |
+| D-010 | Real-proxy E2E | GitHub Actions queue delayed ~13 minutes and the first Windows matrix job failed on release zip naming | Switched to a single Ubuntu build, fixed exe discovery, reran; authoritative school run uses the artifact; local-build preflight is not cited as final evidence | RESOLVED |
 | D-002 | §6.0.1 | `archive` exists and `main` descends from it | Skipped freeze re-run; recorded SHAs | RESOLVED |
 | D-003 | §1.4 | `docs/research/` absent; user supplied zip | Uploaded 11 notes + plan to `docs/refactor/` | RESOLVED |
 | D-004 | §6.0.1 | Push 403 with `GITHUB_TOKEN`; clone resets | `env -u GITHUB_TOKEN`, HTTP/1.1, retries | RESOLVED |

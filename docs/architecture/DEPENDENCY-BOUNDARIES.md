@@ -31,6 +31,7 @@
 | `adapters/generic` | `domain`, `engine`, `measurement`, `security`, `selection`, `storage` |
 | `adapters/standalone` | `domain`, `engine` |
 | `cmd/phlogognosis-demo` | all of the above |
+| `cmd/phlogo-e2e` | `adapters/generic`, `domain`, `engine`, `measurement`, `security`, `selection` |
 
 ## Enforced check
 

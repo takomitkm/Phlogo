@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
 > 状态：当前实现
-> 证据基准：working tree 2026-12-11（HEAD f183754ecf2eee5ce5609d7169ca9f2dc8c6627a）
+> 证据基准：working tree 2026-12-11（HEAD b046512ecf2eee5ce5609d7169ca9f2dc8c6627a）
 
 This document separates what is present in the working tree from what is
 deferred. Every deferred item is a plan, not an implemented capability. Where a
@@ -115,7 +115,33 @@ Implemented and covered by `selection/decision_test.go`:
 - **Config** (`config/config.go`): JSON config with defaults, validation, security
   policy conversion, budget/retention/decision fields.
 
-### 1.4 Demonstrated behavior (real run, not a claim)
+### 1.4 Real-proxy validation harness — `cmd/phlogo-e2e` (2026-12-11)
+
+Implemented and exercised on the school machine with the user's real Mihomo YAML:
+
+- derive a minimal isolated Mihomo config (real proxies/groups preserved, TUN/DNS/
+  original ports dropped), start it on dedicated ports and restore the original
+  Selector after the run;
+- switch the Selector group per path, dial through the mixed-port SOCKS5 listener,
+  measure the standard matrices with end-to-end provenance, and probe the public
+  exit IP;
+- emit `phlogo-e2e/v1` JSON evidence with node labels, states, values, exit IPs and
+  the recommendation;
+- `cmd/phlogo-e2e/e2e_test.go` covers config derivation, SOCKS5 CONNECT, API
+  selection verification and evidence masking;
+- `.github/workflows/e2e-build.yml` builds Linux/Windows binaries and bundles a
+  matching Mihomo release.
+
+The authoritative run used the Actions-built artifact for commit `b046512` and the
+bundled Mihomo v1.19.34: six real nodes, direct egress `183.11.219.30`, six distinct
+proxy exits, and a lowest-p50 recommendation. Details are in
+`docs/implementation/E2E-REAL-PROXY.md`.
+
+Other cores are not tested: the old Sub-Store sidecar conversion tool is recorded
+there as the path to convert the real YAML for sing-box/Xray, but its output is
+per-node lines requiring full config assembly, which is not implemented.
+
+### 1.5 Demonstrated behavior (real run, not a claim)
 
 The following was executed in WSL2 on 2026-12-11:
 
@@ -148,7 +174,7 @@ would have to exist first.
 
 | Deferred item | Current state / reason | Trigger to start |
 |---|---|---|
-| Mihomo / Xray / sing-box adapters | Core has no engine import by design. Only `adapters/generic` (host-neutral) and `adapters/standalone` (direct reference) exist. Credentials and engine config never enter Core. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
+| Mihomo / Xray / sing-box adapters | Core has no engine import by design. `cmd/phlogo-e2e` validates real Mihomo paths with the user's config, but it is a test harness, not a production adapter. Only `adapters/generic` (host-neutral) and `adapters/standalone` (direct reference) exist. Credentials and engine config never enter Core. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
 | Local daemon + IPC | Core is an embedded library. No process, socket, HTTP server or IPC surface exists. | More than one local consumer needs a shared selection, or the host requires process isolation. The minimal HTTP surface in §3 is the starting point; fail-open is mandatory. |
 | Automated netem scenarios | The execution environment is WSL2 non-root and has no `tc`; no kernel-level impairment is scripted. Current tests use local HTTP servers with server-side delay/drop and loopback direct paths. | A Linux runner with root (or a network namespace helper) and `tc` is available in CI, and the scenario can be made deterministic and bounded. Keep the current local-server tests as the fast layer. |
 | QUIC handshake probing | Transport is currently a coarse host-neutral label; probe paths are TCP/HTTP and UDP. No QUIC handshake, 0-RTT or migration probing exists. | A host exposes a QUIC path dialer and handshake metadata, and the product needs handshake-level metrics rather than HTTP RTT. |

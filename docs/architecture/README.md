@@ -54,7 +54,8 @@ current architecture.
 | `observability/` | JSON logging + redaction |
 | `adapters/generic/` | Host-neutral adapter + session |
 | `adapters/standalone/` | Reference direct-path host |
-| `cmd/phlogognosis-demo/` | Runnable demo |
+| `cmd/phlogognosis-demo/` | Runnable direct-path demo |
+| `cmd/phlogo-e2e/` | Real-proxy validation harness (Mihomo E2E) |
 
 No Mihomo, Xray, sing-box, MiaoSpeed client or WebSocket protocol is part of Core.
 Tests may contain fakes; they are not production adapters.
