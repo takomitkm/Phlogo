@@ -3,7 +3,7 @@
 ## 基线
 
 - 起始 branch / HEAD：`main` / `24dcf507caceb79bea0ce548a8afde778a73aa68`
-- 结束 branch / HEAD：`main` / `0909a5ced7cafcc5bd3c8348ef551ae264c2f3be`（本报告提交前；报告提交后以 `git log -1 main` 为准）
+- 结束 branch / HEAD：`main` / `3368c0ad426edacdd408bcb28feb72c82476cd53`（最终代码 + Cargo.lock 验证提交；之后的文档提交只改文档，以 `git log -1 main` 为准）
 - 工作区初始状态：干净（`git status --porcelain=v1 -uall` 无输出）
 - 远端地址（`git remote -v` 实测，更新前后）：`https://github.com/takomitkm/Phlogo.git`（未更新；用户本次提供的 URL 与 remote 一致）
 - 仓库更名核对清单：`docs/refactor/_evidence/rename-checklist.md`
