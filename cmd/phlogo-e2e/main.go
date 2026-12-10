@@ -25,40 +25,43 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/takomitkm/PhlogoGnosis/adapters/generic"
 	"github.com/takomitkm/PhlogoGnosis/domain"
 	"github.com/takomitkm/PhlogoGnosis/measurement"
-	"github.com/takomitkm/PhlogoGnosis/measurement/defaults"
-	"github.com/takomitkm/PhlogoGnosis/security"
 	"github.com/takomitkm/PhlogoGnosis/selection"
 )
 
 var toolVersion = "dev"
 
 type options struct {
-	api         string
-	socks       string
-	secret      string
-	group       string
-	nodes       int
-	include     string
-	exclude     string
-	probeURL    string
-	exitURL     string
-	downloadURL string
-	workload    domain.Workload
-	repeats     int
-	timeout     time.Duration
-	out         string
-	spawn       string
-	config      string
-	workdir     string
-	derived     string
-	mixedPort   int
-	apiPort     int
-	allowLocal  bool
-	revealNames bool
-	revealIPs   bool
+	api          string
+	socks        string
+	secret       string
+	group        string
+	nodes        int
+	include      string
+	exclude      string
+	probeURL     string
+	exitURL      string
+	downloadURL  string
+	workload     domain.Workload
+	repeats      int
+	timeout      time.Duration
+	out          string
+	spawn        string
+	config       string
+	workdir      string
+	derived      string
+	mixedPort    int
+	apiPort      int
+	allowLocal   bool
+	revealNames  bool
+	revealIPs    bool
+	staticMap    string
+	buildSingbox string
+	outConfig    string
+	outMap       string
+	portBase     int
+	coreLabel    string
 }
 
 func main() {
@@ -86,6 +89,12 @@ func main() {
 	flag.BoolVar(&o.allowLocal, "allow-local", false, "allow loopback/private probe targets")
 	flag.BoolVar(&o.revealNames, "reveal-names", false, "print real node names instead of node-NN labels")
 	flag.BoolVar(&o.revealIPs, "reveal-ips", false, "print full exit IPs instead of masking the last octet")
+	flag.StringVar(&o.staticMap, "static", "", "measure pre-created per-node SOCKS listeners from a JSON map")
+	flag.StringVar(&o.buildSingbox, "build-singbox", "", "build a sing-box config from converter JSON (then exit)")
+	flag.StringVar(&o.outConfig, "out-config", "", "sing-box config output path (with -build-singbox)")
+	flag.StringVar(&o.outMap, "out-map", "", "static map output path (with -build-singbox)")
+	flag.IntVar(&o.portBase, "port-base", 21001, "first SOCKS inbound port for -build-singbox")
+	flag.StringVar(&o.coreLabel, "core-label", "sing-box", "core label recorded in the static map")
 	showVersion := flag.Bool("version", false, "print version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -98,8 +107,22 @@ func main() {
 		os.Exit(2)
 	}
 	o.workload = workload
+	if o.buildSingbox != "" {
+		if err := runBuildSingbox(o); err != nil {
+			fmt.Fprintln(os.Stderr, "phlogo-e2e:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	if o.staticMap != "" {
+		if err := runStatic(ctx, o); err != nil {
+			fmt.Fprintln(os.Stderr, "phlogo-e2e:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(ctx, o); err != nil {
 		fmt.Fprintln(os.Stderr, "phlogo-e2e:", err)
 		os.Exit(1)
@@ -157,8 +180,9 @@ type evidence struct {
 	GeneratedAt       time.Time               `json:"generated_at"`
 	DurationMS        int64                   `json:"duration_ms"`
 	Mode              string                  `json:"mode"`
-	MihomoVersion     string                  `json:"mihomo_version"`
-	Group             string                  `json:"group"`
+	MihomoVersion     string                  `json:"mihomo_version,omitempty"`
+	CoreVersion       string                  `json:"core_version,omitempty"`
+	Group             string                  `json:"group,omitempty"`
 	OriginalSelection string                  `json:"original_selection,omitempty"`
 	Restored          bool                    `json:"restored"`
 	Target            string                  `json:"target"`
@@ -301,37 +325,8 @@ func run(ctx context.Context, o options) error {
 		labelByPath[id] = labelFor(node)
 	}
 
-	policy := security.DefaultPolicy()
-	if o.allowLocal {
-		policy.AllowLoopback = true
-		policy.AllowPrivate = true
-	}
-	guard, err := security.NewGuard(policy)
-	if err != nil {
-		return err
-	}
-	registry, err := defaults.New(nil)
-	if err != nil {
-		return err
-	}
-	decisionCfg := selection.DefaultDecisionConfig()
-	decisionCfg.MinDwell = 0
-	decisionCfg.Cooldown = 0
-	decisionCfg.Confirmations = 1
-	decisionCfg.FailureThreshold = 2
-	decisionCfg.RecoveryThreshold = 1
-	decisionCfg.MaxAge = 10 * time.Minute
-	decisionCfg.TopN = len(paths)
-	decisionCfg.DecisionTTL = 5 * time.Minute
-	decisions := selection.NewDecisionEngine(selection.NewPolicyRegistry(), decisionCfg)
 	host := newMihomoHost(api, group, paths, byID, o.socks, "", "", o.timeout)
-	adapter, err := generic.New(host)
-	if err != nil {
-		return err
-	}
-	session, err := generic.NewSession(adapter, measurement.NewExecutor(registry), decisions, generic.SessionOptions{
-		TargetID: "mihomo-e2e", Guard: guard,
-	})
+	session, err := newCoreSession(host, o, len(paths), "mihomo-e2e")
 	if err != nil {
 		return err
 	}
@@ -346,15 +341,7 @@ func run(ctx context.Context, o options) error {
 	}
 	defer func() { _ = restore() }()
 
-	matrices := []string{"TEST_PING_P50_RTT", "TEST_PING_P95_RTT", "TEST_PING_JITTER", "TEST_PING_LOSS", "TEST_TTFB_P95"}
-	params := map[string]any{"url": o.probeURL, "repeats": o.repeats, "timeout_ms": int(o.timeout / time.Millisecond)}
-	if o.downloadURL != "" {
-		matrices = append(matrices, "SPEED_DOWNLOAD_AVG", "SPEED_DOWNLOAD_BYTES")
-		params["download_url"] = o.downloadURL
-		params["max_bytes"] = 256 * 1024
-		params["max_duration_ms"] = 4000
-	}
-	directIP, directErr := probeExitIP(ctx, directDialer(timeoutOr(o.timeout, 10*time.Second)), o.exitURL, o.exitURLs(), 10*time.Second)
+	directIP, directErr := directExitIP(ctx, o)
 	ev := evidence{
 		Schema: "phlogo-e2e/v1", ToolVersion: toolVersion, GeneratedAt: started.UTC(),
 		Mode:          map[bool]string{true: "spawned", false: "external"}[o.spawn != ""],
@@ -367,38 +354,30 @@ func run(ctx context.Context, o options) error {
 	if directErr != nil {
 		ev.DirectExitError = directErr.Error()
 	}
-	results := make([]pathEvidence, 0, len(paths))
-	for _, path := range paths {
-		node := byID[path.ID]
-		pe := pathEvidence{
-			Label: labelFor(node), NodeType: proxies[node].Type,
-			PathID: string(path.ID), Validation: string(path.Validation),
-		}
-		runCtx, cancel := context.WithTimeout(ctx, timeoutOr(o.timeout, 15*time.Second))
-		run, err := session.Measure(runCtx, path.ID, matrices, params)
-		cancel()
-		if err != nil {
-			pe.MeasureError = err.Error()
-		}
-		pe.Measurements = collectMeasurements(run)
-		exitIP, exitErr := probeExitIP(ctx, func(ctx context.Context, network, addr string) (net.Conn, error) {
-			return host.DialStream(ctx, path.ID, network, addr)
-		}, o.exitURL, o.exitURLs(), 10*time.Second)
-		pe.ExitIPFull = exitIP
-		pe.ExitIP = maskedIP(exitIP, o.revealIPs)
-		if exitErr != nil {
-			pe.ExitError = exitErr.Error()
-		}
-		results = append(results, pe)
-		fmt.Printf("measured %-9s state=%s p50=%s exit=%s\n", pe.Label, summarizeState(pe), formatMS(pe, "TEST_PING_P50_RTT"), pe.ExitIP)
+	meta := map[domain.PathID]nodeMeta{}
+	for id, node := range byID {
+		meta[id] = nodeMeta{Label: labelFor(node), Type: proxies[node].Type}
+	}
+	results, err := measurePaths(ctx, o, session, host, paths, byID, meta)
+	if err != nil {
+		return err
 	}
 	ev.Paths = results
 	ev.Restored = restore()
-	rec, recErr := session.Recommend(ctx, o.workload)
+	rec, recErr := attachRecommendation(ctx, o, session, labelByPath)
 	if recErr != nil {
 		ev.Notes = append(ev.Notes, "recommendation failed: "+recErr.Error())
 	} else {
-		ev.Recommendation = convertRecommendation(rec, labelByPath)
+		ev.Recommendation = rec
+	}
+	if recErr != nil {
+		// keep the evidence on disk even when no recommendation was possible
+		if o.out != "" {
+			if err := writeEvidence(o.out, ev); err == nil {
+				fmt.Printf("evidence: %s\n", o.out)
+			}
+		}
+		return recErr
 	}
 	ev.DurationMS = time.Since(started).Milliseconds()
 	printReport(ev, o, results)
@@ -535,7 +514,15 @@ func formatMS(p pathEvidence, matrix string) string {
 }
 
 func printReport(ev evidence, o options, results []pathEvidence) {
-	fmt.Printf("\nMihomo %s | group %s | target %s\n", ev.MihomoVersion, ev.Group, ev.Target)
+	core := ev.MihomoVersion
+	if ev.CoreVersion != "" {
+		core = ev.CoreVersion
+	}
+	if ev.Group != "" {
+		fmt.Printf("\n%s | group %s | target %s\n", core, ev.Group, ev.Target)
+	} else {
+		fmt.Printf("\n%s | target %s\n", core, ev.Target)
+	}
 	if ev.DirectExitIP != "" {
 		fmt.Printf("direct exit IP: %s\n", ev.DirectExitIP)
 	}

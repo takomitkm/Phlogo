@@ -219,3 +219,43 @@ func TestTargetAndMask(t *testing.T) {
 		t.Fatalf("reveal = %q", got)
 	}
 }
+
+func TestBuildSingboxConfig(t *testing.T) {
+	dir := t.TempDir()
+	conv := `{"outbounds":[
+		{"tag":"info","type":"vless","server":"x"},
+		{"tag":"a","type":"vless","server":"a","tls":{"enabled":true,"certificate_sha256":"aa"}},
+		{"tag":"b","type":"hysteria2","server":"b"}
+	]}`
+	convPath := filepath.Join(dir, "conv.json")
+	if err := os.WriteFile(convPath, []byte(conv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "config.json")
+	mapPath := filepath.Join(dir, "map.json")
+	o := options{buildSingbox: convPath, outConfig: cfgPath, outMap: mapPath, nodes: 1, portBase: 22001, coreLabel: "sing-box test", exclude: "info"}
+	if err := runBuildSingbox(o); err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	raw, _ := os.ReadFile(cfgPath)
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	inbounds, _ := cfg["inbounds"].([]any)
+	outbounds, _ := cfg["outbounds"].([]any)
+	if len(inbounds) != 1 || len(outbounds) != 2 {
+		t.Fatalf("inbounds=%d outbounds=%d", len(inbounds), len(outbounds))
+	}
+	if strings.Contains(string(raw), "certificate_sha256") {
+		t.Fatal("legacy tls field must be stripped")
+	}
+	var mf staticMapFile
+	rawMap, _ := os.ReadFile(mapPath)
+	if err := json.Unmarshal(rawMap, &mf); err != nil {
+		t.Fatal(err)
+	}
+	if mf.Core != "sing-box test" || len(mf.Nodes) != 1 || mf.Nodes[0].Socks != "127.0.0.1:22001" {
+		t.Fatalf("map = %+v", mf)
+	}
+}

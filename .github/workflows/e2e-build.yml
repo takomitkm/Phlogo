@@ -80,12 +80,40 @@ jobs:
             esac
             "$BIN" -v || true
           done
+      - name: Download sing-box
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=$(gh api repos/SagerNet/sing-box/releases/latest --jq .tag_name)
+          VER=${TAG#v}
+          echo "sing-box tag: $TAG"
+          mkdir -p dist/sing-box-windows dist/sing-box-linux
+          curl -fsSL -o sb-win.zip "https://github.com/SagerNet/sing-box/releases/download/$TAG/sing-box-$VER-windows-amd64.zip"
+          rm -rf sb-win && mkdir sb-win
+          python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('sb-win')" sb-win.zip
+          EXE=$(find sb-win -type f -name 'sing-box.exe' | head -1)
+          DLL=$(find sb-win -type f -name '*.dll' | head -1)
+          LIC=$(find sb-win -type f -name 'LICENSE' | head -1)
+          if [ -z "$EXE" ]; then echo "sing-box.exe missing" >&2; exit 1; fi
+          cp "$EXE" dist/sing-box-windows/sing-box.exe
+          [ -n "$DLL" ] && cp "$DLL" dist/sing-box-windows/ || true
+          [ -n "$LIC" ] && cp "$LIC" dist/sing-box-windows/LICENSE || true
+          curl -fsSL -o sb-linux.tar.gz "https://github.com/SagerNet/sing-box/releases/download/$TAG/sing-box-$VER-linux-amd64.tar.gz"
+          rm -rf sb-linux && mkdir sb-linux
+          tar -xzf sb-linux.tar.gz -C sb-linux
+          LIN=$(find sb-linux -type f -name 'sing-box' | head -1)
+          [ -n "$LIN" ] || { echo "linux sing-box missing" >&2; exit 1; }
+          cp "$LIN" dist/sing-box-linux/sing-box
+          LLIC=$(find sb-linux -type f -name 'LICENSE' | head -1)
+          [ -n "$LLIC" ] && cp "$LLIC" dist/sing-box-linux/LICENSE || true
+          chmod +x dist/sing-box-linux/sing-box
+
       - name: Checksums
         shell: bash
         run: |
           set -euo pipefail
           cd dist
-          sha256sum * > SHA256SUMS.txt
+          find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
