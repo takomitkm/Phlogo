@@ -396,7 +396,7 @@ target cores.
 | A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosis.git |
 | A-02 archive unchanged | Pass | archive = `24dcf50`, not touched |
 | A-03 changes only on main | Pass | all work on `main` |
-| A-04 no force push | Pass | single fast-forward docs push (`a3f7b8f..f183754`) |
+| A-04 no force push | Pass | all pushes fast-forward; latest `0d69b95..2f385b3` |
 | A-05 worktree explainable | Pass at commit time | commit contains code/docs; no other writers |
 | A-06 gofmt | Pass | empty |
 | A-07 go vet | Pass | exit 0 |
@@ -404,7 +404,7 @@ target cores.
 | A-09 unit tests | Pass | 24 packages ok |
 | A-10 race | Pass | no DATA RACE |
 | A-11 bench smoke | Pass | exit 0; full bench recorded |
-| A-12 fuzz smoke | Pass | 211,283 execs |
+| A-12 fuzz smoke | Pass | 83,184 execs (3s, 16 workers) |
 | A-13 ewma golden | Pass | `TestEWMABaselineFixture` unchanged |
 | A-14 Core clean | Pass | `CORE_CLEAN` |
 | A-15 adapters present | Pass | `adapters/` = README + generic + standalone + mihomo + xray |
@@ -428,7 +428,7 @@ target cores.
 | A-33 deviations complete | Pass | §Deviations |
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
 | A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
-| A-36 other cores | Pass for sing-box + Xray | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`); Xray v26.11.9 via sidecar `v2ray` target (tool `70ee5f9`), six VLESS nodes and distinct exits |
+| A-36 other cores | Pass for sing-box + Xray | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`); Xray v26.11.9 via sidecar `v2ray` target (final bundle `b486181`), six VLESS nodes and distinct exits |
 | A-37 selection replacement | Pass for Mihomo + sing-box + Xray | Agent tool `871f9e3`/`b486181`: `applied=true`, live selection equals selected node, live egress matches; final Xray bundle evidence `final-xray-general.out` / `final-xray-gameudp.out`, UDP static evidence `xray-udp-evidence.json` |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
@@ -445,7 +445,7 @@ target cores.
 | D-006 | §3.2/§3.3 | Single serial agent; no per-file lock/backup artifacts | Single-owner `OWNERS.tsv` recorded; no concurrent writers; git HEAD is the recovery baseline | OPEN (process note) |
 | D-007 | §6.6.4 | Authoritative report location | Report written to `docs/implementation/`; architecture copy is a pointer | RESOLVED |
 | D-008 | §10.3 | Demo phase transitions | `Session.ResetSeries` used at scripted phase boundaries for readability; production relies on age/generation | RESOLVED |
-| D-011 | Xray school E2E | First attempt started Xray with `Start-Process` in one SSH invocation; the process died when that SSH session ended, so all measurements failed to connect. | Run Xray, agent and cleanup in one SSH session (`phlogo-xray-school-e2e.ps1`); rerun succeeded with six nodes, `applied=true`, live exit `85.234.83.223`. | RESOLVED |
+| D-011 | Xray school E2E | First attempt started Xray with `Start-Process` in one SSH invocation; the process died when that SSH session ended, so all measurements failed to connect. | Run Xray, agent and cleanup in one SSH session (`phlogo-xray-school-e2e.ps1`); rerun succeeded with six nodes, `applied=true`; final Actions-bundle run selected node-01 with live exit `85.234.83.209`. | RESOLVED |
 | D-012 | Phase 4 hard constraint / G6-3 (no Mihomo/Xray/sing-box adapters) | The user later explicitly requested real-world testing against their actual proxy config and a production replacement for native selection in Mihomo/sing-box/Xray. | Implemented adapters and production agent as the later user goal; Core remains engine-independent. README/acceptance matrix updated to the superseding scope. | RESOLVED |
 
 ## Documentation sampling (A-28)
