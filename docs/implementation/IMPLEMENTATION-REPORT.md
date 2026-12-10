@@ -9,12 +9,12 @@
 - Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
-- End commit: `b046512` (real-proxy E2E harness and Actions build). Functional
-  landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
+- Functional end commit: `b046512` (real-proxy E2E harness and Actions build);
+  documentation tip at the time of writing: `940eeca`. Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
   `a9401bd` (unified PhlogoGnosis rename), `b046512` (E2E). All pushes were
   fast-forwards. CI run `48597695348` (rename) and `48601815284` (final tip) passed;
   E2E build run `48601816561` succeeded and produced the artifact used on the
-  school machine.
+  school machine; documentation CI run `48604707996` also passed.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
 - Package count: 19 (`go list ./... | wc -l`), including `cmd/phlogo-e2e`.
@@ -227,8 +227,9 @@ go vet ./...          → exit 0
 go build ./...        → exit 0
 go test ./...         → 18 packages, all ok
 go test -race ./...   → all ok, no DATA RACE
-GitHub Actions runs 48594004435 (pre-rename), 48597695348 (rename) and 48601815284
-(final tip) → success (gofmt/vet/build/test/race/adapter/golden/bench/fuzz).
+GitHub Actions runs 48594004435 (pre-rename), 48597695348 (rename),
+48601815284 (E2E code) and 48604707996 (documentation tip) → success
+(gofmt/vet/build/test/race/adapter/golden/bench/fuzz).
 E2E build run 48601816561 → success (linux/windows binaries + bundled Mihomo).
 ```
 
