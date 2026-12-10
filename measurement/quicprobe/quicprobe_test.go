@@ -24,9 +24,9 @@ func testGuard(t *testing.T) *security.Guard {
 func run(t *testing.T, dial func(context.Context, engine.QUICProbeRequest) (engine.QUICHandshakeResult, error)) measurement.MacroOutput {
 	t.Helper()
 	out, err := Macro{}.Execute(context.Background(), measurement.MacroInput{
-		PathID: "00000000-0000-0000-0000-000000000001",
-		Params: map[string]any{"quic_target": "8.8.8.8:443"},
-		Guard:  testGuard(t),
+		PathID:   "00000000-0000-0000-0000-000000000001",
+		Params:   map[string]any{"quic_target": "8.8.8.8:443"},
+		Guard:    testGuard(t),
 		DialQUIC: dial,
 	})
 	if err != nil {

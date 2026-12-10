@@ -133,7 +133,7 @@ func runMacro(t *testing.T, dial func(context.Context, engine.PMTUProbeRequest) 
 			"pmtu_target": "8.8.8.8:443", "pmtu_min_payload": 1200, "pmtu_max_payload": 1472,
 			"pmtu_max_rounds": 8, "pmtu_timeout_ms": 500,
 		},
-		Guard: testGuard(t),
+		Guard:    testGuard(t),
 		DialPMTU: dial,
 	})
 	if err != nil {

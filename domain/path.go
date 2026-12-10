@@ -183,7 +183,8 @@ func ComputeChainIdentity(hops []Hop) (string, error) {
 }
 
 // ComputeEndpointIdentity computes the endpoint identity fingerprint.
-func ComputeEndpointIdentity(ep Endpoint) (EndpointID, error) {	if err := ep.Validate(); err != nil {
+func ComputeEndpointIdentity(ep Endpoint) (EndpointID, error) {
+	if err := ep.Validate(); err != nil {
 		return "", err
 	}
 	material := struct {
