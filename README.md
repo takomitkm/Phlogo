@@ -4,46 +4,55 @@
 
 # PhlogoGnosis
 
-> **Universal Network Path Measurement and Optimization Backend** — trimmed foundation.
+> **Universal Network Path Measurement and Optimization Backend** — Go core.
 >
-> This repository was trimmed from the legacy Phlogo Gnosis subscription service on 2026-12-10.
-> The complete legacy product (admin API, worker, subscription distribution, PostgreSQL schema,
-> web UI and deployment assets) is preserved read-only on the `archive` branch.
+> The trimmed core is implemented in Go. The same design was previously implemented in
+> Rust on the `rust-core` branch; the legacy full product lives on `archive`.
 
-## Status
+## Branches
 
-This is a **library-only workspace**. It intentionally does **not** implement the next-stage
-Path Selector, Measurement Engine, or Host Adapter system yet. The trim only keeps reusable
-low-level components from the old product.
+| Branch | Content | Status |
+|---|---|---|
+| `main` | Go rewrite of the trimmed core | active |
+| `rust-core` | Rust implementation of the same trimmed design (`97a7bcd`) | frozen / read-only |
+| `archive` | legacy full subscription product (`24dcf50`) | frozen / read-only |
+
+The Go rewrite changes **language only**: component boundaries, data models, protocol
+bytes, security rules and tests match `rust-core`. It does not reintroduce the legacy
+product design (admin API, worker, subscription distribution, PostgreSQL schema).
 
 ## Workspace
 
-| Crate | Role |
+| Package | Role |
 |---|---|
-| `crates/checker-miaospeed` | Optional MiaoSpeed WebSocket adapter (protocol signing, result mapping; golden tests) |
-| `crates/domain` | Normalized proxy-node model and identity fingerprint (optional adapter model; **not renamed to Path**) |
-| `crates/fetch` | Controlled HTTP fetching + SSRF guard (blocked ranges, DNS pinning, redirect checks) |
-| `crates/filter` | Typed Filter-AST parser/evaluator (field/operator allowlists, depth/count limits) |
-| `crates/observability` | Structured logging + secret/DSN/subscription-URL redaction |
-| `crates/payload-crypto` | XChaCha20-Poly1305 symmetric AEAD for credential storage at rest (**not** post-quantum) |
-| `crates/scoring` | Pure `ewma-v1` scoring core (golden fixture tests; no database dependency) |
-| `crates/vproxy-adapter` | Optional proxy-config parser (Clash / sing-box / Base64 / URI; compatibility tool) |
+| `checker-miaospeed/` | Optional MiaoSpeed WebSocket adapter (protocol golden, result mapping) |
+| `domain/` | Normalized proxy-node model + identity fingerprint (optional adapter model) |
+| `fetch/` | Controlled HTTP fetch + SSRF guard (blocked ranges, DNS pinning, redirects) |
+| `filter/` | Typed Filter-AST parser/evaluator (allowlists, depth/count limits) |
+| `observability/` | Structured logging + secret/DSN/URL redaction |
+| `payload-crypto/` | XChaCha20-Poly1305 symmetric AEAD for credential storage at rest |
+| `scoring/` | Pure `ewma-v1` scoring core (golden fixture; no database) |
+| `vproxy-adapter/` | Clash / sing-box / Base64 / URI proxy-config parser |
+
+No `apps/`, database, queue, migrations or deployment assets on `main`.
 
 ## Verification
 
-Heavy checks run in GitHub Actions (`trim-verify` workflow): `cargo metadata`, `cargo fmt --check`,
-`cargo check --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`. Contributors only need local language checks (`cargo metadata --no-deps`,
-`cargo fmt --all -- --check`).
+```bash
+gofmt -l .            # must be empty
+go vet ./...
+go build ./...
+go test ./...
+```
+
+CI: `.github/workflows/go-verify.yml` runs these on GitHub Actions.
 
 ## Documentation
 
-- Current trim audit and decisions: [`docs/refactor/`](docs/refactor/)
-- Historical records from the legacy product: [`docs/archive/`](docs/archive/)
-- Third-party licensing notes: [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)
-
-The legacy branch is read-only: do not commit, force-push, delete or rename `archive`.
-For old behavior use `git show archive:<path>` or `git diff main...archive`.
+- Go port mapping and behavior anchors: [`docs/golang-port/PORT-NOTES.md`](docs/golang-port/PORT-NOTES.md)
+- Rust trim audit (historical, describes `rust-core`): [`docs/refactor/`](docs/refactor/)
+- Legacy product docs: [`docs/archive/`](docs/archive/)
+- Third-party notes: [`docs/THIRD_PARTY.md`](docs/THIRD_PARTY.md)
 
 ## License
 
