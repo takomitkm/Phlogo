@@ -8,7 +8,7 @@ Date: 2026-12-10
 |---|---|---|
 | `archive` | `24dcf50` | legacy full product (unchanged, read-only) |
 | `rust-core` | `97a7bcd` | Rust implementation of the trimmed core (frozen) |
-| `main` | Go implementation of the same trimmed design (this tree) | active |
+| `main` | Go implementation of the same trimmed design; final code commit `03f2e29` | active |
 
 The Go rewrite was done **from `rust-core`**, not from the upstream legacy design. Upstream
 `paily-core` Go source at root commit `dda4e6f2` was consulted only as a Go-idiom/reference
@@ -55,7 +55,8 @@ tungstenite→gorilla/websocket, tracing→slog, etc.).
 - GitHub Actions `go-verify` runs:
   - `48531347578` (commit `befa41e`, Go port) — success
   - `48531745164` (commit `1c765d2`, Rust workspace removal/cleanup) — success
-- Both runs execute gofmt + go vet + go build + go test.
+  - `48532993308` (commit `03f2e29`, final Go code incl. live_check example) — success
+- Each run executes gofmt + go vet + go build + go test.
 
 ## Removed / preserved from Rust tree
 
