@@ -236,6 +236,11 @@ func (a *Agent) Run(ctx context.Context) error {
 	}
 }
 
+// LiveSelection returns the live group's current selection.
+func (a *Agent) LiveSelection(ctx context.Context) (string, error) {
+	return a.client.Current(ctx, a.cfg.LiveGroup)
+}
+
 // Status returns a snapshot.
 func (a *Agent) Status() Status {
 	a.mu.RLock()
