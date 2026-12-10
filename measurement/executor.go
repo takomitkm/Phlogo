@@ -35,10 +35,25 @@ type RunResult struct {
 // Executor runs Matrix sets with shared Macro executions.
 type Executor struct {
 	registry *Registry
+	mu       sync.Mutex
+	locks    map[string]*sync.Mutex
 }
 
 // NewExecutor creates an Executor.
-func NewExecutor(registry *Registry) *Executor { return &Executor{registry: registry} }
+func NewExecutor(registry *Registry) *Executor {
+	return &Executor{registry: registry, locks: map[string]*sync.Mutex{}}
+}
+
+func (e *Executor) lockFor(key string) *sync.Mutex {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	lock := e.locks[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		e.locks[key] = lock
+	}
+	return lock
+}
 
 // Run executes requested matrices. One Macro execution is shared by all matrices
 // that reference it (same macro/node/params/generation).
@@ -69,6 +84,9 @@ func (e *Executor) Run(ctx context.Context, req Request) (RunResult, error) {
 				errorsCh <- err
 				return
 			}
+			lock := e.lockFor(key)
+			lock.Lock()
+			defer lock.Unlock()
 			cacheMu.Lock()
 			cached, hit := cache[key]
 			cacheMu.Unlock()
