@@ -190,7 +190,11 @@ func run(ctx context.Context, o options) error {
 			o.secret = randomSecret()
 		}
 		if o.group == "" {
-			return errors.New("-spawn requires -group naming a Selector group")
+			group, err := firstSelectorGroup(o.config)
+			if err != nil {
+				return err
+			}
+			o.group = group
 		}
 		derived := o.derived
 		if derived == "" {
@@ -231,9 +235,6 @@ func run(ctx context.Context, o options) error {
 		}
 		fmt.Printf("mihomo: %s (config %s, log %s)\n", o.spawn, derived, logPath)
 	}
-	if o.group == "" {
-		return errors.New("-group is required (name a Selector group from the real config)")
-	}
 	api := newMihomoAPI(o.api, o.secret)
 	version, err := api.Version(ctx)
 	if err != nil {
@@ -247,7 +248,7 @@ func run(ctx context.Context, o options) error {
 	if err != nil {
 		return err
 	}
-	if group != o.group {
+	if o.group != "" && group != o.group {
 		return fmt.Errorf("resolved group %q does not match requested %q", group, o.group)
 	}
 	var include, exclude *regexp.Regexp

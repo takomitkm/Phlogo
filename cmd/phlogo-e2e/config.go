@@ -73,6 +73,36 @@ func yamlSection(src, name, next string) (string, error) {
 	return src[start[0]:end[0]], nil
 }
 
+// firstSelectorGroup returns the first top-level Selector group name, used when
+// the caller did not pass -group. It only reads the proxy-groups section.
+func firstSelectorGroup(srcPath string) (string, error) {
+	raw, err := os.ReadFile(srcPath)
+	if err != nil {
+		return "", err
+	}
+	groups, err := yamlSection(string(raw), "proxy-groups", "rules")
+	if err != nil {
+		return "", err
+	}
+	// Mihomo YAML allows both indented and indentless sequences under a key.
+	re := regexp.MustCompile(`(?m)^\s*-\s*name:\s*(.+)$`)
+	matches := re.FindAllStringSubmatchIndex(groups, -1)
+	for i, m := range matches {
+		name := strings.TrimSpace(groups[m[2]:m[3]])
+		name = strings.Trim(name, `"'`)
+		blockEnd := len(groups)
+		if i+1 < len(matches) {
+			blockEnd = matches[i+1][0]
+		}
+		block := groups[m[0]:blockEnd]
+		typeLine := regexp.MustCompile(`(?m)^\s*type:\s*(\S+)`).FindStringSubmatch(block)
+		if len(typeLine) == 2 && typeLine[1] == "select" {
+			return name, nil
+		}
+	}
+	return "", errors.New("no Selector group found in proxy-groups; pass -group")
+}
+
 func sectionHasGroup(groups, group string) bool {
 	for _, line := range strings.Split(groups, "\n") {
 		trimmed := strings.TrimSpace(line)
