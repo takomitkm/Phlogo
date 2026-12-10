@@ -61,11 +61,9 @@ const (
 // NATAddressFamily is the address family of the observed mapped address.
 type NATAddressFamily string
 
-const (
-	NATFamilyIPv4    NATAddressFamily = "ipv4"
-	NATFamilyIPv6    NATAddressFamily = "ipv6"
-	NATFamilyUnknown NATAddressFamily = "unknown"
-)
+const NATFamilyIPv4 NATAddressFamily = "ipv4"
+const NATFamilyIPv6 NATAddressFamily = "ipv6"
+const NATFamilyUnknown NATAddressFamily = "unknown"
 
 // IPv6NATClass separates "no NAT" from NAT66 on IPv6 paths. It is only derived
 // when the alternate-endpoint probes succeeded and the local source address is
@@ -73,11 +71,9 @@ const (
 // endpoint must mean unknown, never a guess).
 type IPv6NATClass string
 
-const (
-	IPv6NoNAT          IPv6NATClass = "no_nat"
-	IPv6NAT66          IPv6NATClass = "nat66"
-	IPv6NATClassUnknown IPv6NATClass = "unknown"
-)
+const IPv6NoNAT IPv6NATClass = "no_nat"
+const IPv6NAT66 IPv6NATClass = "nat66"
+const IPv6NATClassUnknown IPv6NATClass = "unknown"
 
 // STUNResult is the outcome of the STUN/NAT probes.
 type STUNResult struct {

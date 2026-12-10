@@ -44,6 +44,18 @@ const (
 	CapSelectionStatus   Capability = "selection_status"
 	CapSelectionFeedback Capability = "selection_feedback"
 	CapPathChangeFeed    Capability = "path_change_feed"
+
+	// Capability bits for the embedded observation features. A host that omits a
+	// capability must return ErrCapabilityUnsupported from the corresponding
+	// interface; Core never substitutes a guessed value.
+	CapQUICProbe  Capability = "quic_probe"
+	CapMultiHop   Capability = "multi_hop"
+	CapPowerState Capability = "power_state"
+	CapPMTU       Capability = "pmtu"
+	// CapICMP is reserved for the privileged ICMP part. The embedded build does
+	// not implement raw sockets; a host may declare this only if it provides its
+	// own host-side ICMP probing.
+	CapICMP Capability = "icmp"
 )
 
 // Engine is the minimal identity/capability surface every adapter exposes.
@@ -218,4 +230,150 @@ type SelectionFeedback struct {
 // switch failures.
 type SelectionFeedbackSink interface {
 	ReportSelection(ctx context.Context, feedback SelectionFeedback) error
+}
+
+// QUICProbeRequest asks the host for one QUIC handshake through a specific path.
+// Core supplies only non-sensitive metadata; the host owns the QUIC stack,
+// credentials and connection lifecycle. Core never imports a QUIC library.
+type QUICProbeRequest struct {
+	PathID     domain.PathID
+	Network    string // "udp", "udp4" or "udp6"
+	Address    string // host:port
+	ServerName string // TLS SNI; may be empty for an IP target
+	Timeout    time.Duration
+}
+
+// QUICFailureKind classifies a failed handshake attempt so Core can map it to a
+// state with an explicit reason instead of guessing.
+type QUICFailureKind string
+
+const (
+	QUICFailureBlocked     QUICFailureKind = "blocked"
+	QUICFailureTimeout     QUICFailureKind = "timeout"
+	QUICFailureCertificate QUICFailureKind = "certificate"
+	QUICFailureVersion     QUICFailureKind = "version"
+	QUICFailureOther       QUICFailureKind = "other"
+)
+
+// QUICProbeError is the typed error a host returns for a failed handshake.
+type QUICProbeError struct {
+	Kind QUICFailureKind
+	Err  error
+}
+
+func (e *QUICProbeError) Error() string {
+	if e == nil {
+		return "engine: quic probe failed"
+	}
+	if e.Err == nil {
+		return "engine: quic probe " + string(e.Kind)
+	}
+	return "engine: quic probe " + string(e.Kind) + ": " + e.Err.Error()
+}
+
+func (e *QUICProbeError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
+
+// QUICHandshakeResult is the handshake metadata a host reports on success.
+type QUICHandshakeResult struct {
+	Completed         bool
+	HandshakeDuration time.Duration
+	ZeroRTT           bool
+	Version           string
+	RetryReceived     bool
+}
+
+// PathQUICDialer is the host-injected QUIC handshake capability. A host that
+// does not implement it causes QUIC metrics to be reported as unsupported.
+type PathQUICDialer interface {
+	DialPathQUIC(ctx context.Context, req QUICProbeRequest) (QUICHandshakeResult, error)
+}
+
+// PMTUProbeRequest asks the host to send one RFC 8899-style UDP payload probe
+// through a path. The host owns the socket and the "don't fragment" flag; Core
+// only decides payload sizes and interprets the feedback.
+type PMTUProbeRequest struct {
+	PathID       domain.PathID
+	Network      string // udp, udp4, udp6
+	Address      string // host:port
+	PayloadBytes int
+	Timeout      time.Duration
+}
+
+// PMTUProbeResult is one probe outcome.
+type PMTUProbeResult struct {
+	// Delivered means the probe reached the peer (an application acknowledgement
+	// or echo was observed).
+	Delivered bool
+	// TooBig means the host received ICMP Fragmentation Needed / Packet Too Big.
+	TooBig bool
+	// NextHopMTU is the MTU reported by ICMP when non-zero.
+	NextHopMTU int
+	// TimedOut means no acknowledgement arrived before the deadline.
+	TimedOut bool
+}
+
+// PMTUProber is the host-injected datagram probe capability used by the RFC 8899
+// search. A host that omits it causes PMTU metrics to be unsupported.
+type PMTUProber interface {
+	ProbePMTU(ctx context.Context, req PMTUProbeRequest) (PMTUProbeResult, error)
+}
+
+// PowerRadio is the host-reported radio/network type. Empty is invalid; use
+// PowerRadioUnknown when the host cannot tell.
+type PowerRadio string
+
+const (
+	PowerRadioUnknown  PowerRadio = "unknown"
+	PowerRadioWifi     PowerRadio = "wifi"
+	PowerRadioCellular PowerRadio = "cellular"
+	PowerRadioEthernet PowerRadio = "ethernet"
+	PowerRadioNone     PowerRadio = "none"
+)
+
+// Valid reports whether r is a known radio value.
+func (r PowerRadio) Valid() bool {
+	switch r {
+	case PowerRadioUnknown, PowerRadioWifi, PowerRadioCellular, PowerRadioEthernet, PowerRadioNone:
+		return true
+	}
+	return false
+}
+
+// PowerState is a host-reported power/radio snapshot. Pointer fields distinguish
+// "unknown" from a real zero/false value; Core never treats an absent field as a
+// healthy value.
+type PowerState struct {
+	BatteryPercent *int
+	Charging       *bool
+	LowPowerMode   *bool
+	Radio          PowerRadio
+	Metered        *bool
+	ReportedAt     time.Time
+}
+
+// Validate checks the value ranges and required timestamp.
+func (p PowerState) Validate() error {
+	if p.BatteryPercent != nil {
+		if *p.BatteryPercent < 0 || *p.BatteryPercent > 100 {
+			return errors.New("engine: battery percent must be within [0,100]")
+		}
+	}
+	if !p.Radio.Valid() {
+		return errors.New("engine: power radio state is invalid")
+	}
+	if p.ReportedAt.IsZero() {
+		return errors.New("engine: power state timestamp is required")
+	}
+	return nil
+}
+
+// PowerStateSource is the host-reported power/radio channel. Core never reads a
+// platform battery API itself.
+type PowerStateSource interface {
+	PowerState(ctx context.Context) (PowerState, error)
 }
