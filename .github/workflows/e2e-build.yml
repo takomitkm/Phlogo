@@ -35,6 +35,12 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
             go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
             -o dist/phlogo-e2e-windows-amd64.exe ./cmd/phlogo-e2e
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
+            -o dist/phlogognosis-agent-linux-amd64 ./cmd/phlogognosis-agent
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
+            -o dist/phlogognosis-agent-windows-amd64.exe ./cmd/phlogognosis-agent
       - name: Download Mihomo (linux + windows)
         shell: bash
         run: |
