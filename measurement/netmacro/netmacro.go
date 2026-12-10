@@ -308,7 +308,8 @@ func httpClientFromInput(in measurement.MacroInput, params map[string]any) (*htt
 			}
 			return conn, err
 		},
-		TLSClientConfig: &tls.Config{ServerName: serverName(params)},
+		TLSClientConfig:   &tls.Config{ServerName: serverName(params)},
+		DisableKeepAlives: true,
 	}
 	client := &http.Client{Transport: transport, Timeout: time.Duration(intFrom(params, "timeout_ms", 5000)) * time.Millisecond}
 	return client, rec, nil
