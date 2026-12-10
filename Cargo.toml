@@ -13,8 +13,6 @@ members = [
     "crates/filter",
     "crates/distribution",
     "crates/observability",
-    "crates/config",
-    "crates/api-contract",
 ]
 
 [workspace.package]
