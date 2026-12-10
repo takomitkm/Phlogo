@@ -34,11 +34,17 @@ success is forbidden.
 | `PathChangeSource` | `PathChanges(ctx)` | Host path add/update/remove feed |
 | `SelectionStatusSource` | `SelectionStatus(ctx, targetID)` | Host's actual current selection |
 | `SelectionFeedbackSink` | `ReportSelection(ctx, feedback)` | Apply/switch outcome back to Core |
+| `PathQUICDialer` | `DialPathQUIC(ctx, QUICProbeRequest)` | Host-owned QUIC handshake metadata (no Core QUIC library) |
+| `PMTUProber` | `ProbePMTU(ctx, PMTUProbeRequest)` | Host-owned DF-capable UDP payload probe for the RFC 8899 search |
+| `PowerStateSource` | `PowerState(ctx)` | Host-reported battery/radio/metered snapshot |
 
 Capability names: `path_catalog`, `path_stream_dial`, `path_packet_dial`,
 `path_probe`, `passive_telemetry`, `network_change`, `path_change_feed`,
 `selection_status`, `selection_feedback`, next to the node-era
 `catalog`, `stream_dial`, `packet_dial`, `optimization`, `config_revision`.
+The embedded observation features use `quic_probe`, `multi_hop`, `pmtu` and
+`power_state`; `icmp` is reserved for hosts that provide their own privileged ICMP
+capability (Core has no raw-socket implementation).
 
 ## Hard rules
 
