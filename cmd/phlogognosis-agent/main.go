@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/takomitkm/PhlogoGnosis/adapters/mihomo"
+	xrayadapter "github.com/takomitkm/PhlogoGnosis/adapters/xray"
+	"github.com/takomitkm/PhlogoGnosis/internal/agentapi"
 	"github.com/takomitkm/PhlogoGnosis/observability"
 	"github.com/takomitkm/PhlogoGnosis/selection"
 )
@@ -25,6 +27,7 @@ var toolVersion = "dev"
 func main() {
 	var (
 		configPath  = flag.String("config", "", "agent JSON config")
+		xrayMode    = flag.Bool("xray", false, "run the Xray agent with -config")
 		once        = flag.Bool("once", false, "run one measure/recommend/apply cycle and exit")
 		deriveSrc   = flag.String("derive-config", "", "real Mihomo YAML to derive an agent-ready config from")
 		derivedOut  = flag.String("derived", "", "derived Mihomo config output")
@@ -32,6 +35,12 @@ func main() {
 		sbOut       = flag.String("singbox-config", "", "derived sing-box config output")
 		livePort    = flag.Int("live-port", 17897, "derived live SOCKS port")
 		coreLabel   = flag.String("core-label", "sing-box", "core label recorded in the agent config")
+		deriveXray  = flag.String("derive-xray", "", "Sub-Store v2ray output to derive an Xray agent config from")
+		xrayConfig  = flag.String("xray-config", "", "derived Xray config output")
+		xrayMap     = flag.String("xray-map", "", "derived Xray static map output")
+		xrayBinary  = flag.String("xray-binary", "xray", "Xray binary path for the agent config")
+		balancer    = flag.String("balancer", "phlogo-live", "Xray balancer tag to override")
+		measureBase = flag.Int("measure-base-port", 22001, "first Xray measurement SOCKS port")
 		nodes       = flag.Int("nodes", 6, "maximum leaf nodes to select/measure (0 = all)")
 		exclude     = flag.String("exclude", "剩余流量|套餐到期|距离下次", "node-name exclude regexp")
 		agentOut    = flag.String("agent-config-out", "", "write a matching agent JSON config")
@@ -90,6 +99,37 @@ func main() {
 		fmt.Printf("sing-box config: %s\ncore: %s\nlive_group: %s\nmeasure_group: %s\ncontroller: 127.0.0.1:%d\nselected_nodes: %d\n", *sbOut, *coreLabel, *liveGroup, *measureGrp, *apiPort, selected)
 		return
 	}
+	if *deriveXray != "" {
+		if *xrayConfig == "" || *xrayMap == "" {
+			fmt.Fprintln(os.Stderr, "agent: -xray-config and -xray-map are required with -derive-xray")
+			os.Exit(2)
+		}
+		if *liveGroup == "" {
+			*liveGroup = *balancer
+		}
+		nodes, err := xrayadapter.Derive(*deriveXray, *xrayConfig, *xrayMap, *balancer, *coreLabel, *livePort, *measureBase, *apiPort, *nodes, *exclude)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+			os.Exit(1)
+		}
+		if *agentOut != "" {
+			cfg := xrayadapter.DefaultConfig()
+			cfg.XrayBinary = *xrayBinary
+			cfg.APIServer = fmt.Sprintf("127.0.0.1:%d", *apiPort)
+			cfg.Balancer = *balancer
+			cfg.MapPath = *xrayMap
+			cfg.LiveSocks = fmt.Sprintf("127.0.0.1:%d", *livePort)
+			cfg.Manage = *manage
+			raw, _ := json.MarshalIndent(cfg, "", "  ")
+			if err := os.WriteFile(*agentOut, append(raw, '\n'), 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, "agent:", err)
+				os.Exit(1)
+			}
+			fmt.Printf("agent config: %s\n", *agentOut)
+		}
+		fmt.Printf("xray config: %s\nmap: %s\nbalancer: %s\napi: 127.0.0.1:%d\nnodes: %d\n", *xrayConfig, *xrayMap, *balancer, *apiPort, len(nodes))
+		return
+	}
 	if *deriveSrc != "" {
 		if *derivedOut == "" {
 			fmt.Fprintln(os.Stderr, "agent: -derived is required with -derive-config")
@@ -133,6 +173,60 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: phlogognosis-agent -config agent.json [-once] | -derive-config real.yaml -live-group <group> -derived out.yaml")
 		flag.PrintDefaults()
 		os.Exit(2)
+	}
+	if *xrayMode {
+		cfg, err := xrayadapter.Load(*configPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+			os.Exit(1)
+		}
+		observability.Init("phlogognosis-agent")
+		agent, err := xrayadapter.New(cfg)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+			os.Exit(1)
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if *once {
+			oneCtx, cancel := context.WithTimeout(ctx, 15*time.Minute)
+			defer cancel()
+			rec, err := agent.Step(oneCtx)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "agent:", err)
+				os.Exit(1)
+			}
+			printRecommendation(rec)
+			st := agent.Status()
+			fmt.Printf("status: applied=%v selected=%q live_exit=%q\n", st.Applied, st.SelectedTag, st.LiveExit)
+			if *statusOut != "" {
+				payload := map[string]any{"selected": st.SelectedLabel, "tag": st.SelectedTag, "applied": st.Applied, "live_exit": st.LiveExit, "live_error": st.LiveError}
+				raw, _ := json.MarshalIndent(payload, "", "  ")
+				if err := os.WriteFile(*statusOut, append(raw, '\n'), 0o600); err != nil {
+					fmt.Fprintln(os.Stderr, "agent:", err)
+					os.Exit(1)
+				}
+			}
+			return
+		}
+		if cfg.Listen != "" {
+			server, err := agentapi.NewServer(agent, cfg.Listen, cfg.Token)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "agent:", err)
+				os.Exit(1)
+			}
+			go func() {
+				if err := server.Start(ctx); err != nil {
+					fmt.Fprintln(os.Stderr, "agent api:", err)
+				}
+			}()
+			fmt.Printf("local api: http://%s/v1/health\n", cfg.Listen)
+		}
+		if err := agent.Run(ctx); err != nil && ctx.Err() == nil {
+			fmt.Fprintln(os.Stderr, "agent:", err)
+			os.Exit(1)
+		}
+		return
 	}
 	cfg, err := mihomo.Load(*configPath)
 	if err != nil {

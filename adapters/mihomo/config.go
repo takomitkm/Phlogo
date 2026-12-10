@@ -25,9 +25,11 @@ type Config struct {
 	Workload    string `json:"workload"`
 	Target      string `json:"target"`
 	DownloadURL string `json:"download_url"`
-	Include     string `json:"include"`
-	Exclude     string `json:"exclude"`
-	Nodes       int    `json:"nodes"`
+	// UDPTarget is a host:port for game_udp probes. Required for game_udp.
+	UDPTarget string `json:"udp_target"`
+	Include   string `json:"include"`
+	Exclude   string `json:"exclude"`
+	Nodes     int    `json:"nodes"`
 
 	IntervalSeconds int `json:"interval_seconds"`
 	Repeats         int `json:"repeats"`
@@ -119,6 +121,12 @@ func (c Config) Validate() error {
 	}
 	if c.SwitchMargin < 0 || c.SwitchMargin > 1 {
 		return errors.New("switch_margin must be within [0,1]")
+	}
+	if c.Workload == "game_udp" && c.UDPTarget == "" {
+		return errors.New("udp_target is required for workload game_udp")
+	}
+	if (c.Workload == "streaming" || c.Workload == "download") && c.DownloadURL == "" {
+		return errors.New("download_url is required for streaming/download workloads")
 	}
 	if c.Listen != "" {
 		if c.Token == "" {

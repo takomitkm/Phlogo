@@ -49,6 +49,10 @@ type Agent struct {
 	status  Status
 	lastRec *selection.Recommendation
 	paths   []domain.PathInstance
+
+	externalMu      sync.Mutex
+	externalObs     []domain.Observation
+	externalPassive []domain.PassiveSample
 }
 
 // New builds an agent from a validated config.
@@ -161,13 +165,33 @@ func (a *Agent) Step(ctx context.Context) (selection.Recommendation, error) {
 	if err != nil {
 		return selection.Recommendation{}, a.fail(err)
 	}
-	matrices := []string{"TEST_PING_P50_RTT", "TEST_PING_P95_RTT", "TEST_PING_JITTER", "TEST_PING_LOSS", "TEST_TTFB_P95"}
+	obs, passive := a.drainExternal()
+	if len(obs) > 0 || len(passive) > 0 {
+		known := make(map[domain.PathID]bool, len(paths))
+		for _, p := range paths {
+			known[p.ID] = true
+		}
+		obs = filterObservations(obs, known)
+		passive = filterPassive(passive, known)
+		if err := session.IngestObservations(obs...); err != nil {
+			slog.Warn("external observations rejected", "err", err)
+		}
+		if err := session.IngestPassive(passive...); err != nil {
+			slog.Warn("external passive samples rejected", "err", err)
+		}
+	}
+	matrices := []string{"TEST_PING_P50_RTT", "TEST_PING_P95_RTT", "TEST_PING_JITTER", "TEST_PING_LOSS", "TEST_PING_LOSS_SEQUENCE", "TEST_TTFB_P95"}
 	params := map[string]any{"url": a.cfg.Target, "repeats": a.cfg.Repeats, "timeout_ms": int(a.cfg.Timeout() / time.Millisecond)}
 	if a.cfg.DownloadURL != "" {
 		matrices = append(matrices, "SPEED_DOWNLOAD_AVG", "SPEED_DOWNLOAD_BYTES")
 		params["download_url"] = a.cfg.DownloadURL
 		params["max_bytes"] = 256 * 1024
 		params["max_duration_ms"] = 4000
+	}
+	if a.cfg.UDPTarget != "" {
+		matrices = append(matrices, "UDP_CONNECTIVITY", "UDP_RTT", "UDP_RESPONSE_BYTES")
+		params["udp_target"] = a.cfg.UDPTarget
+		params["udp_timeout_ms"] = int(a.cfg.Timeout() / time.Millisecond)
 	}
 	measured := 0
 	for _, path := range paths {
@@ -260,6 +284,66 @@ func (a *Agent) Paths() []domain.PathInstance {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return append([]domain.PathInstance(nil), a.paths...)
+}
+
+// Health returns the local-API health payload.
+func (a *Agent) Health() map[string]any {
+	return map[string]any{
+		"status": "ok", "api_version": "v1",
+		"capabilities": []string{"paths", "recommend", "observe", "health"},
+		"agent":        a.Status(),
+	}
+}
+
+// Observe accepts host-pushed observations and passive samples for the next
+// cycle. Validation happens before anything is queued.
+func (a *Agent) Observe(observations []domain.Observation, passive []domain.PassiveSample) error {
+	for _, o := range observations {
+		if err := o.Validate(); err != nil {
+			return err
+		}
+	}
+	for _, sample := range passive {
+		if err := sample.Validate(); err != nil {
+			return err
+		}
+	}
+	a.externalMu.Lock()
+	defer a.externalMu.Unlock()
+	if len(a.externalObs)+len(observations) > 1024 || len(a.externalPassive)+len(passive) > 1024 {
+		return fmt.Errorf("external observation queue is full")
+	}
+	a.externalObs = append(a.externalObs, observations...)
+	a.externalPassive = append(a.externalPassive, passive...)
+	return nil
+}
+
+func (a *Agent) drainExternal() ([]domain.Observation, []domain.PassiveSample) {
+	a.externalMu.Lock()
+	defer a.externalMu.Unlock()
+	obs, passive := a.externalObs, a.externalPassive
+	a.externalObs, a.externalPassive = nil, nil
+	return obs, passive
+}
+
+func filterObservations(obs []domain.Observation, known map[domain.PathID]bool) []domain.Observation {
+	out := obs[:0]
+	for _, o := range obs {
+		if known[o.Provenance.PathID] {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func filterPassive(samples []domain.PassiveSample, known map[domain.PathID]bool) []domain.PassiveSample {
+	out := samples[:0]
+	for _, sample := range samples {
+		if known[sample.PathID] {
+			out = append(out, sample)
+		}
+	}
+	return out
 }
 
 func containsNode(all []string, node string) bool {

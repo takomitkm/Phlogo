@@ -14,8 +14,11 @@ type Workload string
 
 const (
 	WorkloadOnlineGame Workload = "online_game"
+	WorkloadGameUDP    Workload = "game_udp"
 	WorkloadVoice      Workload = "voice"
+	WorkloadVoiceVideo Workload = "voice_video"
 	WorkloadVideo      Workload = "video"
+	WorkloadStreaming  Workload = "streaming"
 	WorkloadDownload   Workload = "download"
 	WorkloadWeb        Workload = "web"
 	WorkloadGeneralVPN Workload = "general_vpn"
@@ -23,13 +26,17 @@ const (
 
 // KnownWorkloads lists the built-in workloads.
 func KnownWorkloads() []Workload {
-	return []Workload{WorkloadOnlineGame, WorkloadVoice, WorkloadVideo, WorkloadDownload, WorkloadWeb, WorkloadGeneralVPN}
+	return []Workload{
+		WorkloadOnlineGame, WorkloadGameUDP, WorkloadVoice, WorkloadVoiceVideo,
+		WorkloadVideo, WorkloadStreaming, WorkloadDownload, WorkloadWeb, WorkloadGeneralVPN,
+	}
 }
 
 // Valid reports whether w is one of the built-in workloads.
 func (w Workload) Valid() bool {
 	switch w {
-	case WorkloadOnlineGame, WorkloadVoice, WorkloadVideo, WorkloadDownload, WorkloadWeb, WorkloadGeneralVPN:
+	case WorkloadOnlineGame, WorkloadGameUDP, WorkloadVoice, WorkloadVoiceVideo,
+		WorkloadVideo, WorkloadStreaming, WorkloadDownload, WorkloadWeb, WorkloadGeneralVPN:
 		return true
 	}
 	return false

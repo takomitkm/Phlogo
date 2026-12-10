@@ -9,6 +9,7 @@ import (
 
 	"github.com/takomitkm/PhlogoGnosis/domain"
 	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/internal/socks"
 )
 
 // Host implements generic.Host for a measurement group. DialStream selects the
@@ -62,7 +63,7 @@ func (h *Host) DialStream(ctx context.Context, pathID domain.PathID, network, ad
 		h.mu.Unlock()
 		return nil, err
 	}
-	conn, err := DialSOCKS5(ctx, h.socks, address, "", "", h.timeout)
+	conn, err := socks.Dial(ctx, h.socks, address, "", "", h.timeout)
 	h.mu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("socks5 through %q: %w", node, err)

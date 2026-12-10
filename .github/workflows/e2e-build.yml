@@ -113,6 +113,30 @@ jobs:
           LLIC=$(find sb-linux -type f -name 'LICENSE' | head -1)
           [ -n "$LLIC" ] && cp "$LLIC" dist/sing-box-linux/LICENSE || true
           chmod +x dist/sing-box-linux/sing-box
+      - name: Download Xray
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=$(gh api repos/XTLS/Xray-core/releases/latest --jq .tag_name)
+          echo "xray tag: $TAG"
+          mkdir -p dist/xray-windows dist/xray-linux
+          curl -fsSL -o xray-win.zip "https://github.com/XTLS/Xray-core/releases/download/$TAG/Xray-windows-64.zip"
+          rm -rf xray-win && mkdir xray-win
+          python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('xray-win')" xray-win.zip
+          WEXE=$(find xray-win -type f -name 'xray.exe' | head -1)
+          WLIC=$(find xray-win -type f -name 'LICENSE' | head -1)
+          if [ -z "$WEXE" ]; then echo "xray.exe missing" >&2; exit 1; fi
+          cp "$WEXE" dist/xray-windows/xray.exe
+          [ -n "$WLIC" ] && cp "$WLIC" dist/xray-windows/LICENSE || true
+          curl -fsSL -o xray-linux.zip "https://github.com/XTLS/Xray-core/releases/download/$TAG/Xray-linux-64.zip"
+          rm -rf xray-linux && mkdir xray-linux
+          python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('xray-linux')" xray-linux.zip
+          LEXE=$(find xray-linux -type f -name 'xray' | head -1)
+          LLIC2=$(find xray-linux -type f -name 'LICENSE' | head -1)
+          [ -n "$LEXE" ] || { echo "linux xray missing" >&2; exit 1; }
+          cp "$LEXE" dist/xray-linux/xray
+          [ -n "$LLIC2" ] && cp "$LLIC2" dist/xray-linux/LICENSE || true
+          chmod +x dist/xray-linux/xray
 
       - name: Checksums
         shell: bash

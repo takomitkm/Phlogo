@@ -237,6 +237,22 @@ func BuiltinPolicies() []WorkloadPolicy {
 			WeightMetric: "rtt.p50_ms", WeightDirection: LowerIsBetter,
 		},
 		{
+			// game_udp ranks the UDP path itself. A TCP-only path cannot satisfy
+			// "udp.reachable", so it is excluded instead of being silently used.
+			ID: "game-udp-v1", Workload: domain.WorkloadGameUDP, TopN: 3,
+			MaxAge: 90 * time.Second, MinConfidence: 0.5, DecisionTTL: 30 * time.Second,
+			Constraints: []Constraint{
+				{Kind: ConstraintPresent, Metric: "udp.reachable"},
+				{Kind: ConstraintMin, Metric: "udp.reachable", Value: 1},
+			},
+			RankKeys: []RankKey{
+				{Metric: "loss.burst_max", Direction: LowerIsBetter, Aggregation: AggMax},
+				{Metric: "udp.rtt_ms", Direction: LowerIsBetter, Aggregation: AggP95},
+				{Metric: "rtt.jitter_ms", Direction: LowerIsBetter, Aggregation: AggMean},
+			},
+			WeightMetric: "udp.rtt_ms", WeightDirection: LowerIsBetter,
+		},
+		{
 			ID: "voice-v1", Workload: domain.WorkloadVoice, TopN: 3,
 			MaxAge: 2 * time.Minute, MinConfidence: 0.5, DecisionTTL: 30 * time.Second,
 			Constraints: []Constraint{
@@ -253,6 +269,22 @@ func BuiltinPolicies() []WorkloadPolicy {
 			WeightMetric: "rtt.p50_ms", WeightDirection: LowerIsBetter,
 		},
 		{
+			ID: "voice-video-v1", Workload: domain.WorkloadVoiceVideo, TopN: 3,
+			MaxAge: 2 * time.Minute, MinConfidence: 0.5, DecisionTTL: 30 * time.Second,
+			Constraints: []Constraint{
+				{Kind: ConstraintPresent, Metric: "loss.rate"},
+				{Kind: ConstraintMax, Metric: "loss.rate", Value: 0.04},
+				{Kind: ConstraintMax, Metric: "rtt.jitter_ms", Value: 35},
+				{Kind: ConstraintMax, Metric: "rtt.p50_ms", Value: 180},
+			},
+			RankKeys: []RankKey{
+				{Metric: "rtt.jitter_ms", Direction: LowerIsBetter, Aggregation: AggMean},
+				{Metric: "loss.burst_max", Direction: LowerIsBetter, Aggregation: AggMax},
+				{Metric: "loss.rate", Direction: LowerIsBetter, Aggregation: AggMean},
+			},
+			WeightMetric: "rtt.jitter_ms", WeightDirection: LowerIsBetter,
+		},
+		{
 			ID: "video-v1", Workload: domain.WorkloadVideo, TopN: 3,
 			MaxAge: 5 * time.Minute, MinConfidence: 0.5, DecisionTTL: 60 * time.Second,
 			Constraints: []Constraint{
@@ -265,6 +297,22 @@ func BuiltinPolicies() []WorkloadPolicy {
 				{Metric: "throughput.download_bps", Direction: HigherIsBetter, Aggregation: AggMean},
 				{Metric: "loss.rate", Direction: LowerIsBetter, Aggregation: AggMean},
 				{Metric: "rtt.p50_ms", Direction: LowerIsBetter, Aggregation: AggP50},
+			},
+			WeightMetric: "throughput.download_bps", WeightDirection: HigherIsBetter,
+		},
+		{
+			ID: "streaming-v1", Workload: domain.WorkloadStreaming, TopN: 3,
+			MaxAge: 5 * time.Minute, MinConfidence: 0.5, DecisionTTL: 60 * time.Second,
+			Constraints: []Constraint{
+				{Kind: ConstraintPresent, Metric: "throughput.download_bps"},
+				{Kind: ConstraintMin, Metric: "throughput.download_bps", Value: 2 * 1000 * 1000},
+				{Kind: ConstraintMax, Metric: "loss.rate", Value: 0.03},
+				{Kind: ConstraintMax, Metric: "ttfb.p95_ms", Value: 1200},
+			},
+			RankKeys: []RankKey{
+				{Metric: "throughput.download_bps", Direction: HigherIsBetter, Aggregation: AggMean},
+				{Metric: "ttfb.p95_ms", Direction: LowerIsBetter, Aggregation: AggP95},
+				{Metric: "loss.rate", Direction: LowerIsBetter, Aggregation: AggMean},
 			},
 			WeightMetric: "throughput.download_bps", WeightDirection: HigherIsBetter,
 		},

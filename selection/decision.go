@@ -17,12 +17,17 @@ import (
 const (
 	MetricReachability   = "reachability"
 	MetricLossRate       = "loss.rate"
+	MetricLossBurstMax   = "loss.burst_max"
+	MetricLossBurstMean  = "loss.burst_mean"
+	MetricLossBurstCount = "loss.burst_count"
 	MetricRTTp50         = "rtt.p50_ms"
 	MetricRTTp95         = "rtt.p95_ms"
 	MetricJitter         = "rtt.jitter_ms"
 	MetricTTFBp95        = "ttfb.p95_ms"
 	MetricThroughputDown = "throughput.download_bps"
 	MetricThroughputUp   = "throughput.upload_bps"
+	MetricUDPReachable   = "udp.reachable"
+	MetricUDPRTT         = "udp.rtt_ms"
 )
 
 // PathCandidate is one path plus its observed metric series. LongTerm is the

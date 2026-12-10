@@ -57,7 +57,9 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 	connTimes := make([]float64, 0, repeats)
 	ttfb := make([]float64, 0, repeats)
 	tlsHandshakes := make([]float64, 0, repeats)
+	dnsLookups := make([]float64, 0, repeats)
 	statuses := make([]float64, 0, repeats)
+	lossSeq := make([]bool, 0, repeats)
 	failures := 0
 	lastErr := ""
 	for i := 0; i < repeats; i++ {
@@ -72,13 +74,22 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 		}
 		var ttfbAt time.Time
 		var tlsDone time.Time
+		var dnsStart time.Time
 		trace := &httptrace.ClientTrace{
 			GotFirstResponseByte: func() { ttfbAt = time.Now() },
 			TLSHandshakeDone:     func(tls.ConnectionState, error) { tlsDone = time.Now() },
+			DNSStart:             func(httptrace.DNSStartInfo) { dnsStart = time.Now() },
+			DNSDone: func(httptrace.DNSDoneInfo) {
+				if !dnsStart.IsZero() {
+					dnsLookups = append(dnsLookups, msSince(dnsStart, time.Now()))
+					dnsStart = time.Time{}
+				}
+			},
 		}
 		resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 		if err != nil {
 			failures++
+			lossSeq = append(lossSeq, true)
 			lastErr = err.Error()
 			continue
 		}
@@ -86,9 +97,11 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 		_ = resp.Body.Close()
 		if copyErr != nil {
 			failures++
+			lossSeq = append(lossSeq, true)
 			lastErr = copyErr.Error()
 			continue
 		}
+		lossSeq = append(lossSeq, false)
 		end := time.Now()
 		rtts = append(rtts, msSince(start, end))
 		statuses = append(statuses, float64(resp.StatusCode))
@@ -146,6 +159,11 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 		tlsStats := stats(tlsHandshakes)
 		out.Values["tls.handshake_avg_ms"] = tlsStats.avg()
 	}
+	if len(dnsLookups) > 0 {
+		dnsStats := stats(dnsLookups)
+		out.Values["dns.lookup_avg_ms"] = dnsStats.avg()
+		out.Values["dns.lookup_p95_ms"] = dnsStats.percentile(0.95)
+	}
 	out.Values["http.status"] = statuses[len(statuses)-1]
 	success := 0.0
 	for _, s := range statuses {
@@ -156,6 +174,7 @@ func (HTTPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measur
 	out.Values["http.success_rate"] = success / float64(repeats)
 	out.Values["http.failure_rate"] = float64(repeats-len(rtts)) / float64(repeats)
 	out.Values["http.loss_rate"] = float64(repeats-len(rtts)) / float64(repeats)
+	out.Values["http.loss_sequence"] = append([]bool(nil), lossSeq...)
 	if failures > 0 {
 		out.Errors["http"] = fmt.Sprintf("%d/%d probes failed: %s", failures, repeats, lastErr)
 	}

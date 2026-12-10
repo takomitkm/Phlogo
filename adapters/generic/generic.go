@@ -191,6 +191,33 @@ func (a *Adapter) checkPath(pathID domain.PathID) error {
 	return nil
 }
 
+// UpsertPath applies one host path add/update notification to the cached
+// catalog. A generation mismatch requires a full Refresh instead of silently
+// mixing generations.
+func (a *Adapter) UpsertPath(path domain.PathInstance) error {
+	if err := path.Validate(); err != nil {
+		return fmt.Errorf("generic: invalid path %s: %w", path.ID, err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.current.Generation != 0 && path.Generation != a.current.Generation {
+		return fmt.Errorf("generic: path %s generation %d != cached generation %d; refresh required", path.ID, path.Generation, a.current.Generation)
+	}
+	a.paths[path.ID] = path
+	replaced := false
+	for i := range a.current.Paths {
+		if a.current.Paths[i].ID == path.ID {
+			a.current.Paths[i] = path
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		a.current.Paths = append(a.current.Paths, path)
+	}
+	return nil
+}
+
 // MarkValidated records that a probe confirmed the path structure still exists.
 // The cached snapshot is updated too, so the next recommendation sees it without
 // a full catalog refresh.

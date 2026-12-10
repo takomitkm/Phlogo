@@ -1,4 +1,4 @@
-package mihomo
+package socks
 
 import (
 	"context"
@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-// DialSOCKS5 opens a SOCKS5 CONNECT through the given listener. It is used for
+// Dial opens a SOCKS5 CONNECT through the given listener. It is used for
 // per-node measurement listeners, never for the host's live traffic.
-func DialSOCKS5(ctx context.Context, proxyAddr, targetAddr, user, pass string, timeout time.Duration) (net.Conn, error) {
+func Dial(ctx context.Context, proxyAddr, targetAddr, user, pass string, timeout time.Duration) (net.Conn, error) {
 	if timeout <= 0 {
 		timeout = 10 * time.Second
 	}
