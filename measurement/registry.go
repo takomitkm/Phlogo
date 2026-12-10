@@ -73,11 +73,12 @@ type MacroExecutor interface {
 // MacroInput carries only non-sensitive node metadata plus connection factories.
 // Credentials never appear here: the dialer is provided by the adapter.
 type MacroInput struct {
-	NodeID     string
-	Endpoint   string
-	Params     map[string]any
-	DialStream func(context.Context) (netConn, error)
-	DialPacket func(context.Context) (packetConn, error)
+	NodeID      string
+	Endpoint    string
+	Params      map[string]any
+	DialStream  func(context.Context) (netConn, error)
+	DialPacket  func(context.Context) (packetConn, error)
+	DialNetwork func(context.Context, string) (netConn, error)
 }
 
 type netConn = net.Conn

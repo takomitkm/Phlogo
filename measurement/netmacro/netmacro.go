@@ -251,12 +251,25 @@ type IPStackMacro struct{}
 
 func (IPStackMacro) ID() string { return "ip_stack" }
 
-func (IPStackMacro) Execute(_ context.Context, in measurement.MacroInput) (measurement.MacroOutput, error) {
+func (IPStackMacro) Execute(ctx context.Context, in measurement.MacroInput) (measurement.MacroOutput, error) {
 	out := measurement.MacroOutput{Values: map[string]any{}, Errors: map[string]string{}}
-	v4, ok4 := in.Params["ipv4_ok"].(bool)
-	v6, ok6 := in.Params["ipv6_ok"].(bool)
-	if !ok4 || !ok6 {
-		return out, errors.New("netmacro: ipv4_ok/ipv6_ok are required")
+	v4, v6 := false, false
+	if in.DialNetwork != nil {
+		if conn, err := in.DialNetwork(ctx, "tcp4"); err == nil {
+			v4 = true
+			_ = conn.Close()
+		}
+		if conn, err := in.DialNetwork(ctx, "tcp6"); err == nil {
+			v6 = true
+			_ = conn.Close()
+		}
+	} else {
+		var ok4, ok6 bool
+		v4, ok4 = in.Params["ipv4_ok"].(bool)
+		v6, ok6 = in.Params["ipv6_ok"].(bool)
+		if !ok4 || !ok6 {
+			return out, errors.New("netmacro: ipv4_ok/ipv6_ok or DialNetwork required")
+		}
 	}
 	out.Values["ipstack.ipv4"] = v4
 	out.Values["ipstack.ipv6"] = v6

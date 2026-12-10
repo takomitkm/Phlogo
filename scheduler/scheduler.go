@@ -157,6 +157,11 @@ func (s *Scheduler) run(ctx context.Context, job Job, snapshot domain.CatalogSna
 		if packet, ok := s.engine.(engine.PacketDialer); ok {
 			req.DialPacket = func(ctx context.Context) (net.PacketConn, error) { return packet.DialPacket(ctx, current.ID) }
 		}
+		if network, ok := s.engine.(engine.NetworkStreamDialer); ok {
+			req.DialNetwork = func(ctx context.Context, family string) (net.Conn, error) {
+				return network.DialStreamNetwork(ctx, current.ID, family)
+			}
+		}
 		run, err := s.executor.Run(ctx, req)
 		if err == nil {
 			s.finish(job.ID, Result{JobID: job.ID, Status: StatusSucceeded, Run: run})

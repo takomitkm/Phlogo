@@ -58,6 +58,12 @@ type StreamDialer interface {
 	DialStream(ctx context.Context, nodeID domain.NodeID) (net.Conn, error)
 }
 
+// NetworkStreamDialer optionally lets a measurement request a specific IP family
+// (tcp4/tcp6) for the same node. Adapters that cannot select a family omit it.
+type NetworkStreamDialer interface {
+	DialStreamNetwork(ctx context.Context, nodeID domain.NodeID, network string) (net.Conn, error)
+}
+
 // PacketDialer establishes a UDP-like packet connection to a node.
 type PacketDialer interface {
 	DialPacket(ctx context.Context, nodeID domain.NodeID) (net.PacketConn, error)
@@ -71,6 +77,11 @@ type ConfigRevision interface {
 // OptimizationTarget is a generic target that Phlogo may optimize. Its meaning is
 // defined by Phlogo, not by a specific engine's group type.
 type OptimizationTarget = domain.OptimizationTarget
+
+// TargetProvider lists generic optimization targets owned by the engine.
+type TargetProvider interface {
+	Targets(ctx context.Context) ([]domain.OptimizationTarget, error)
+}
 
 // OptimizationSink exposes current selection and accepts Phlogo decisions.
 // An adapter that cannot set selection must not implement this interface.

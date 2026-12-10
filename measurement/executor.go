@@ -14,13 +14,14 @@ import (
 
 // Request asks Core to execute a set of matrices for one node.
 type Request struct {
-	NodeID     string
-	CatalogID  string
-	Generation uint64
-	Matrices   []string
-	Params     map[string]any
-	DialStream func(context.Context) (netConn, error)
-	DialPacket func(context.Context) (packetConn, error)
+	NodeID      string
+	CatalogID   string
+	Generation  uint64
+	Matrices    []string
+	Params      map[string]any
+	DialStream  func(context.Context) (netConn, error)
+	DialPacket  func(context.Context) (packetConn, error)
+	DialNetwork func(context.Context, string) (netConn, error)
 }
 
 // RunResult is a full node measurement pass.
