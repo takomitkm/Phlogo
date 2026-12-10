@@ -1,0 +1,68 @@
+{
+  "core": {
+    "storage": {
+      "path": "data/public-demo-history.json",
+      "max_age_minutes": 1440,
+      "max_records": 20000
+    },
+    "scheduler": {
+      "global_limit": 4,
+      "per_node_limit": 2,
+      "per_path_limit": 2,
+      "heavy_limit": 1,
+      "max_retries": 1,
+      "default_timeout_seconds": 5
+    },
+    "measurement": {
+      "latency_url": "https://www.gstatic.com/generate_204",
+      "timeout_seconds": 5,
+      "max_bytes": 262144,
+      "max_duration_ms": 4000,
+      "repeat_count": 3
+    },
+    "budget": {
+      "day_bytes": 52428800,
+      "per_path_bytes": 8388608,
+      "window_hours": 24
+    },
+    "decision": {
+      "min_confidence": 0.3,
+      "switch_margin": 0.15,
+      "min_dwell_seconds": 10,
+      "cooldown_seconds": 30,
+      "confirmations": 2,
+      "failure_threshold": 3,
+      "recovery_threshold": 2,
+      "exploration_limit": 1,
+      "max_observation_age_seconds": 180,
+      "top_n": 3,
+      "decision_ttl_seconds": 60
+    }
+  },
+  "host": {
+    "generation": 1,
+    "paths": [
+      {
+        "name": "direct-tcp4",
+        "target_host": "www.gstatic.com",
+        "target_port": 443,
+        "entry": "direct",
+        "network": "tcp4",
+        "transport": "tcp"
+      },
+      {
+        "name": "direct-tcp6",
+        "target_host": "www.gstatic.com",
+        "target_port": 443,
+        "entry": "host:ipv6",
+        "network": "tcp6",
+        "transport": "tcp"
+      }
+    ]
+  },
+  "workload": "web",
+  "target": "https://www.gstatic.com/generate_204",
+  "cycles": 10,
+  "interval_ms": 3000,
+  "repeats": 3
+}

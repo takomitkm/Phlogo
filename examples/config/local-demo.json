@@ -1,0 +1,72 @@
+{
+  "core": {
+    "storage": {
+      "path": "data/local-demo-history.json",
+      "max_age_minutes": 1440,
+      "max_records": 20000
+    },
+    "scheduler": {
+      "global_limit": 4,
+      "per_node_limit": 2,
+      "per_path_limit": 2,
+      "heavy_limit": 1,
+      "max_retries": 0,
+      "default_timeout_seconds": 3
+    },
+    "measurement": {
+      "latency_url": "http://127.0.0.1:8080/",
+      "timeout_seconds": 2,
+      "max_bytes": 262144,
+      "max_duration_ms": 3000,
+      "repeat_count": 2,
+      "upload_bytes": 16384
+    },
+    "security": {
+      "allow_loopback": true
+    },
+    "budget": {
+      "day_bytes": 52428800,
+      "per_path_bytes": 8388608,
+      "window_hours": 24
+    },
+    "decision": {
+      "min_confidence": 0.3,
+      "switch_margin": 0.2,
+      "min_dwell_seconds": 2,
+      "cooldown_seconds": 2,
+      "confirmations": 2,
+      "failure_threshold": 2,
+      "recovery_threshold": 2,
+      "exploration_limit": 1,
+      "max_observation_age_seconds": 5,
+      "top_n": 3,
+      "decision_ttl_seconds": 5
+    }
+  },
+  "host": {
+    "generation": 1,
+    "paths": [
+      {
+        "name": "loopback-a",
+        "target_host": "127.0.0.1",
+        "target_port": 8080,
+        "entry": "host:loopback-a",
+        "network": "tcp",
+        "local_ip": "127.0.0.1"
+      },
+      {
+        "name": "loopback-b",
+        "target_host": "127.0.0.1",
+        "target_port": 8080,
+        "entry": "host:loopback-b",
+        "network": "tcp",
+        "local_ip": "127.0.0.2"
+      }
+    ]
+  },
+  "workload": "web",
+  "target": "http://127.0.0.1:8080/",
+  "cycles": 8,
+  "interval_ms": 1000,
+  "repeats": 2
+}
