@@ -106,5 +106,5 @@ scoring             （无内部依赖）
 
 - 裁剪完成时 branch：`main`
 - 裁剪起点：`24dcf50`（archive 基线）
-- 裁剪完成后 HEAD：`c11f174`（本文档提交前）；最终 HEAD 见最终报告。
+- 裁剪完成（代码）HEAD：`c11f174`；Phase 5 文档提交后 HEAD：`0909a5c`；最终 HEAD 见最终报告。
 - `archive`：`24dcf50`（只读，未改动）
