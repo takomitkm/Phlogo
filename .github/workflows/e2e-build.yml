@@ -1,8 +1,8 @@
 name: E2E build
 
-# Builds the real-proxy validation harness and bundles a matching Mihomo release
-# for the school-machine run. Artifacts are downloaded and executed manually; this
-# workflow does not touch any proxy configuration or secrets.
+# Builds the real-proxy validation harness for Linux and Windows plus matching
+# Mihomo releases. One Ubuntu runner produces the whole bundle so the school
+# machine does not need a Windows runner in the queue.
 on:
   workflow_dispatch:
     inputs:
@@ -16,23 +16,7 @@ env:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            goos: linux
-            goarch: amd64
-            ext: ""
-            mihomo_asset: linux-amd64-compatible
-            python_cmd: python3
-          - os: windows-latest
-            goos: windows
-            goarch: amd64
-            ext: ".exe"
-            mihomo_asset: windows-amd64-compatible
-            python_cmd: python
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -40,16 +24,18 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build phlogo-e2e
+      - name: Build phlogo-e2e (linux + windows)
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
             go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
-            -o "dist/phlogo-e2e-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
-            ./cmd/phlogo-e2e
-      - name: Download Mihomo
+            -o dist/phlogo-e2e-linux-amd64 ./cmd/phlogo-e2e
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
+            -o dist/phlogo-e2e-windows-amd64.exe ./cmd/phlogo-e2e
+      - name: Download Mihomo (linux + windows)
         shell: bash
         run: |
           set -euo pipefail
@@ -58,36 +44,42 @@ jobs:
             TAG=$(gh api repos/MetaCubeX/mihomo/releases/latest --jq .tag_name)
           fi
           echo "mihomo tag: $TAG"
-          URL=$(gh api "repos/MetaCubeX/mihomo/releases/tags/$TAG" \
-            --jq '.assets[].browser_download_url' \
-            | grep "${{ matrix.mihomo_asset }}" | head -1)
-          if [ -z "$URL" ]; then
-            echo "no ${{ matrix.mihomo_asset }} asset in $TAG" >&2
-            exit 1
-          fi
-          echo "asset: $URL"
-          curl -fsSL -o mihomo-archive "$URL"
-          mkdir -p mihomo-extract
-          case "$URL" in
-            *.zip)
-              ${{ matrix.python_cmd }} -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('mihomo-extract')" mihomo-archive
-              ;;
-            *.gz)
-              gzip -dc mihomo-archive > mihomo-extract/mihomo
-              chmod +x mihomo-extract/mihomo
-              ;;
-            *)
-              echo "unsupported archive: $URL" >&2
+          for TARGET in linux-amd64-compatible windows-amd64-compatible; do
+            URL=$(gh api "repos/MetaCubeX/mihomo/releases/tags/$TAG" \
+              --jq '.assets[].browser_download_url' \
+              | grep "$TARGET" | head -1)
+            if [ -z "$URL" ]; then
+              echo "no $TARGET asset in $TAG" >&2
               exit 1
-              ;;
-          esac
-          BIN=$(find mihomo-extract -type f \( -name 'mihomo' -o -name '*.exe' \) | head -1)
-          if [ -z "$BIN" ]; then
-            echo "mihomo binary not found in archive" >&2
-            exit 1
-          fi
-          cp "$BIN" "dist/mihomo-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
-          "$BIN" -v || true
+            fi
+            echo "asset: $URL"
+            ARCHIVE="mihomo-${TARGET}"
+            curl -fsSL -o "$ARCHIVE" "$URL"
+            rm -rf extract && mkdir -p extract
+            case "$URL" in
+              *.zip)
+                python3 -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('extract')" "$ARCHIVE"
+                ;;
+              *.gz)
+                gzip -dc "$ARCHIVE" > extract/mihomo
+                chmod +x extract/mihomo
+                ;;
+              *)
+                echo "unsupported archive: $URL" >&2
+                exit 1
+                ;;
+            esac
+            BIN=$(find extract -type f \( -name 'mihomo' -o -name '*.exe' \) | head -1)
+            if [ -z "$BIN" ]; then
+              echo "mihomo binary not found in $ARCHIVE" >&2
+              exit 1
+            fi
+            case "$TARGET" in
+              linux-*) cp "$BIN" dist/mihomo-linux-amd64 ;;
+              windows-*) cp "$BIN" dist/mihomo-windows-amd64.exe ;;
+            esac
+            "$BIN" -v || true
+          done
       - name: Checksums
         shell: bash
         run: |
@@ -97,6 +89,6 @@ jobs:
           cat SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: phlogo-e2e-${{ matrix.goos }}-${{ matrix.goarch }}
+          name: phlogo-e2e-bundle
           path: dist/
           if-no-files-found: error
