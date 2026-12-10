@@ -189,6 +189,12 @@ func run(ctx context.Context, o options) error {
 		if o.secret == "" {
 			o.secret = randomSecret()
 		}
+		if abs, err := filepath.Abs(o.config); err == nil {
+			o.config = abs
+		}
+		if abs, err := filepath.Abs(o.spawn); err == nil {
+			o.spawn = abs
+		}
 		if o.group == "" {
 			group, err := firstSelectorGroup(o.config)
 			if err != nil {
@@ -199,6 +205,12 @@ func run(ctx context.Context, o options) error {
 		derived := o.derived
 		if derived == "" {
 			derived = filepath.Join(workdir, "derived.yaml")
+		}
+		if abs, err := filepath.Abs(workdir); err == nil {
+			workdir = abs
+		}
+		if abs, err := filepath.Abs(derived); err == nil {
+			derived = abs
 		}
 		if err := deriveMihomoConfig(o.config, derived, o.mixedPort, o.apiPort, o.secret, o.group); err != nil {
 			return err

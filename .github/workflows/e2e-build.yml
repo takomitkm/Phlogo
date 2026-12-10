@@ -81,7 +81,7 @@ jobs:
               exit 1
               ;;
           esac
-          BIN=$(find mihomo-extract -type f \( -name 'mihomo' -o -name 'mihomo.exe' \) | head -1)
+          BIN=$(find mihomo-extract -type f \( -name 'mihomo' -o -name '*.exe' \) | head -1)
           if [ -z "$BIN" ]; then
             echo "mihomo binary not found in archive" >&2
             exit 1
