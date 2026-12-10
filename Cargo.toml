@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = [
-    "apps/worker",
     "crates/domain",
     "crates/payload-crypto",
     "crates/database",
