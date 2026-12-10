@@ -18,28 +18,14 @@ license = "AGPL-3.0-only"
 rust-version = "1.80"
 
 [workspace.dependencies]
-# runtime / web
-tokio = { version = "1", features = ["full"] }
+# test-only web fixture used by the fetch crate
 axum = { version = "0.7", features = ["macros", "multipart"] }
-# database
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "chrono", "uuid", "json", "macros", "migrate"] }
-# observability / config
+# observability
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-figment = { version = "0.10", features = ["env", "yaml"] }
-# api contract
-utoipa = { version = "5", features = ["axum_extras", "uuid"] }
-utoipa-swagger-ui = { version = "8", features = ["axum"] }
-# auth / ids
-jsonwebtoken = "9"
+# ids / serialization / errors
 uuid = { version = "1", features = ["v4", "v5", "serde"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-# serialization / errors
 serde = { version = "1", features = ["derive"] }
 thiserror = "1"
 anyhow = "1"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
-# job queue (P3-01: pinned per P0-03 spike; backend lives in apalis-sql 0.7.4)
-# M3.1: "retry" enables the RetryPolicy layer for the check worker.
-apalis = { version = "0.7.4", features = ["tracing", "retry"] }
-apalis-sql = { version = "0.7.4", features = ["postgres"] }
