@@ -1,0 +1,102 @@
+name: E2E build
+
+# Builds the real-proxy validation harness and bundles a matching Mihomo release
+# for the school-machine run. Artifacts are downloaded and executed manually; this
+# workflow does not touch any proxy configuration or secrets.
+on:
+  workflow_dispatch:
+    inputs:
+      mihomo_version:
+        description: "Mihomo release tag (empty = latest)"
+        required: false
+        default: ""
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            goos: linux
+            goarch: amd64
+            ext: ""
+            mihomo_asset: linux-amd64-compatible
+            python_cmd: python3
+          - os: windows-latest
+            goos: windows
+            goarch: amd64
+            ext: ".exe"
+            mihomo_asset: windows-amd64-compatible
+            python_cmd: python
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build phlogo-e2e
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} \
+            go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
+            -o "dist/phlogo-e2e-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
+            ./cmd/phlogo-e2e
+      - name: Download Mihomo
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ inputs.mihomo_version }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api repos/MetaCubeX/mihomo/releases/latest --jq .tag_name)
+          fi
+          echo "mihomo tag: $TAG"
+          URL=$(gh api "repos/MetaCubeX/mihomo/releases/tags/$TAG" \
+            --jq '.assets[].browser_download_url' \
+            | grep "${{ matrix.mihomo_asset }}" | head -1)
+          if [ -z "$URL" ]; then
+            echo "no ${{ matrix.mihomo_asset }} asset in $TAG" >&2
+            exit 1
+          fi
+          echo "asset: $URL"
+          curl -fsSL -o mihomo-archive "$URL"
+          mkdir -p mihomo-extract
+          case "$URL" in
+            *.zip)
+              ${{ matrix.python_cmd }} -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('mihomo-extract')" mihomo-archive
+              ;;
+            *.gz)
+              gzip -dc mihomo-archive > mihomo-extract/mihomo
+              chmod +x mihomo-extract/mihomo
+              ;;
+            *)
+              echo "unsupported archive: $URL" >&2
+              exit 1
+              ;;
+          esac
+          BIN=$(find mihomo-extract -type f \( -name 'mihomo' -o -name 'mihomo.exe' \) | head -1)
+          if [ -z "$BIN" ]; then
+            echo "mihomo binary not found in archive" >&2
+            exit 1
+          fi
+          cp "$BIN" "dist/mihomo-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}"
+          "$BIN" -v || true
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phlogo-e2e-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/
+          if-no-files-found: error
