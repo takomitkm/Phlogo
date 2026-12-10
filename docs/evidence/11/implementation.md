@@ -22,7 +22,7 @@
 
 - 滞回：升级到 `critical`/`offline` 立即生效；其他切换需要连续 `Confirmations` 次一致上报。
 - `PowerConfig.Enabled` 默认 `false`；关闭时行为与改动前完全一致。
-- `engine.Budget.SetScale` 只收紧、不放松既有限额；档位恢复时还原为 1。
+- `measurement.Budget.SetScale` 只收紧、不放松既有限额；档位恢复时还原为 1。
 - 未知/过期状态**不会**被当成健康或非计费网络。
 
 ## 测试
