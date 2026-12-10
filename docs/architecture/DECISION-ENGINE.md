@@ -52,8 +52,11 @@ workload policies (including workloads outside `domain.KnownWorkloads()`).
 | Policy | Hard constraints | Rank keys (in order) | Weight metric |
 |---|---|---|---|
 | `online-game-v1` | loss present, ≤2%; jitter ≤30ms; p50 ≤120ms | loss ↓, p95 RTT ↓, jitter ↓ | p50 ↓ |
+| `game-udp-v1` | UDP reachable present, =1 | longest loss burst ↓, UDP RTT ↓, jitter ↓ | UDP RTT ↓ |
 | `voice-v1` | loss present, ≤3%; jitter ≤30ms; p50 ≤150ms | jitter ↓, loss ↓, p50 ↓ | p50 ↓ |
+| `voice-video-v1` | loss present, ≤4%; jitter ≤35ms; p50 ≤180ms | jitter ↓, longest burst ↓, loss ↓ | jitter ↓ |
 | `video-v1` | loss present, ≤5%; download ≥500 KB/s; p50 ≤200ms | throughput ↑, loss ↓, p50 ↓ | throughput ↑ |
+| `streaming-v1` | throughput present, ≥2 MB/s; loss ≤3%; p95 TTFB ≤1200ms | throughput ↑, p95 TTFB ↓, loss ↓ | throughput ↑ |
 | `download-v1` | throughput present, ≥1 MB/s; loss ≤10% | throughput ↑, loss ↓, p50 ↓ | throughput ↑ |
 | `web-v1` | p50 present, ≤300ms; loss ≤5% | p95 RTT ↓, p95 TTFB ↓, loss ↓ | p50 ↓ |
 | `general-vpn-v1` | p50 present | loss ↓, p50 ↓, jitter ↓ | p50 ↓ |
@@ -65,12 +68,19 @@ replaced or extended without touching the engine.
 
 Decision metrics are host-neutral names:
 
-`reachability`, `loss.rate`, `rtt.p50_ms`, `rtt.p95_ms`, `rtt.jitter_ms`,
-`ttfb.p95_ms`, `throughput.download_bps`, `throughput.upload_bps`.
+`reachability`, `loss.rate`, `loss.burst_max`, `loss.burst_mean`,
+`loss.burst_count`, `rtt.p50_ms`, `rtt.p95_ms`, `rtt.jitter_ms`,
+`ttfb.p95_ms`, `throughput.download_bps`, `throughput.upload_bps`,
+`udp.reachable`, `udp.rtt_ms`.
 
-`adapters/generic.DecisionMetric` maps matrix IDs onto these names; other adapters
-must perform the same explicit mapping. Units are part of the contract: ms,
-ratio in [0,1], bytes/s.
+`adapters/generic.DecisionMetric` maps matrix IDs onto these names; the same
+package converts `TEST_PING_LOSS_SEQUENCE` into RFC 3611-style burst
+observations. Other adapters must perform the same explicit mapping. Units are
+part of the contract: ms, ratio in [0,1], bytes/s, burst length in packets.
+
+Passive host telemetry is stored under separate `passive.*` names. No default
+policy ranks those names; they are context/constraint inputs for custom policies
+and explanations, never a replacement for active probes.
 
 ## Hysteresis configuration
 

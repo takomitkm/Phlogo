@@ -19,11 +19,12 @@ Quick state summary:
   Matrix/Macro measurement with four states and provenance, bounded throughput,
   STUN/NAT classification (when conditions suffice), scheduler budgets and
   periodic/lazy/idle behavior, local storage extensions, decision engine with
-  hysteresis/failure recovery, generic and standalone adapters, runnable demo.
+  hysteresis/failure recovery, generic and standalone adapters, runnable demo,
+  Mihomo/sing-box/Xray production selection agents.
 - Implemented with limits: script DSL (not a sandbox), GeoIP (provider required),
   IPv6 STUN classification, whole-file JSON storage, connected-only NAT probes.
-- Not implemented (explicit): Mihomo/Xray/sing-box adapters, daemon/IPC, netem CI
-  scenarios, QUIC handshake, multi-hop orchestration, connection migration,
-  MPTCP, Pareto/ML selection, PQC/WASM.
+- Not implemented (explicit): shared daemon/IPC, netem CI scenarios, QUIC
+  handshake, ICMP/path-MTU discovery, multi-hop orchestration, connection
+  migration, MPTCP, Pareto/ML selection, PQC/WASM.
 
 See the authoritative report for evidence and commands.

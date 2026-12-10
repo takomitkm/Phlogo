@@ -65,8 +65,8 @@ thread-safe: measurements can run concurrently.
 | `path_stream_dial` | `DialStream` really routes through the requested path. | `Session.Measure` enables `stream` matrices from this host-level declaration. |
 | `path_packet_dial` | `DialPacket` really routes through the requested path. | `Session.Measure` enables `packet` matrices from this host-level declaration. |
 | `path_probe` | You implement `engine.PathProbe`. | The generic session does not call it; per-path `path_probe` flags are forwarded only. |
-| `passive_telemetry` | You implement `engine.PassiveTelemetry`. | The generic adapter does not ingest passive samples. |
-| `network_change`, `path_change_feed` | You implement the corresponding stream and close it on context cancellation. | The generic adapter does not consume either; callers poll `Refresh`. |
+| `passive_telemetry` | You implement `engine.PassiveTelemetry`. | `Session.ConsumePassive` ingests samples under separate `passive.*` names; it never treats them as active probes. |
+| `network_change`, `path_change_feed` | You implement the corresponding stream and close it on context cancellation. | `Session.ConsumeNetworkEvents` / `ConsumePathChanges` consume them; polling `Refresh` remains the fallback. |
 | `selection_status`, `selection_feedback` | You implement the corresponding engine interfaces. | `Session.Apply` persists local feedback but does not expose the engine sink. |
 | `catalog`, `stream_dial`, `packet_dial`, `optimization`, `config_revision` | You implement the node-era engine interfaces. | These are not part of the path adapter surface. |
 
@@ -234,8 +234,7 @@ State discipline:
   state through a returned `PathInstance` slice.
 - If you implement event feeds (`NetworkEvents`, `PathChanges`,
   `PassiveSamples`), close the channel when the context is canceled and stop
-  the producer. The generic adapter does not consume them today, but a future
-  caller may.
+  the producer. `Session.Consume*` methods are the consumers.
 - Bound audit trails. The standalone host keeps the last 500 dial records; an
   unbounded trail becomes a memory leak in a long-running host.
 - Multiple matrices can run concurrently and a caller can measure several paths

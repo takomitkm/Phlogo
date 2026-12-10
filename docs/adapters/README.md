@@ -77,8 +77,8 @@ Rules:
 
 | Absent item | Consequence |
 |---|---|
-| `mihomo/`, `xray/`, `sing-box/` directories | No host-specific adapter is shipped. Those hosts must implement `generic.Host` in their own repository. |
 | Host-specific code in Core | Core has no proxy-engine import and no proxy config parser. |
+| Standalone `sing-box/` adapter | sing-box is controlled through the Mihomo-compatible Clash API in `adapters/mihomo`; there is no separate Go package. |
 | Direct-dial fallback | A broken or unknown path surfaces an error; it is never replaced by a direct connection. |
 | Node-level dialer reuse for path probes | Probes would all share one network path; the contract forbids it. |
 | Fake capabilities or placeholder metrics | Missing surfaces return `ErrCapabilityUnsupported`; missing metrics stay `unknown`/`unsupported`. |
@@ -98,7 +98,7 @@ Rules:
 - [HOST-CAPABILITY-MAPPING.md](HOST-CAPABILITY-MAPPING.md) — engine capability
   support table, MiaoSpeed-style metric mapping, scope rules and limitations.
 - [SELECTION-AGENT.md](SELECTION-AGENT.md) — production selection agent for
-  Mihomo and sing-box (replaces native Selector/url-test logic).
+  Mihomo, sing-box and Xray (replaces native Selector/url-test or balancer logic).
 
 ## Verify
 

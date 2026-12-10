@@ -216,7 +216,10 @@ func (s *Session) IngestPassive(samples ...domain.PassiveSample) error {
 		if err := sample.Validate(); err != nil {
 			return err
 		}
-		path, _ := s.adapter.Path(sample.PathID)
+		path, ok := s.adapter.Path(sample.PathID)
+		if !ok {
+			return fmt.Errorf("%w: %s", ErrUnknownPath, sample.PathID)
+		}
 		prov := domain.Provenance{
 			PathID: sample.PathID, PathRevision: path.Revision, MeasurementType: "passive_telemetry",
 			Target: path.Target, Protocol: path.Transport.Kind, ProbeMethod: "host_telemetry",

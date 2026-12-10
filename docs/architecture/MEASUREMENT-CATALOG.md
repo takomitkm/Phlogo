@@ -21,10 +21,12 @@ or `packet`); a missing capability yields `unsupported`, never zero.
 | `TEST_PING_P95_RTT` | ms | P95 RTT |
 | `TEST_PING_JITTER` | ms | Mean absolute successive difference |
 | `TEST_PING_LOSS` | ratio | Failed probes / probes |
+| `TEST_PING_LOSS_SEQUENCE` | bool series | Per-probe loss sequence (`true` = lost), source for RFC 3611-style burst/gap metrics |
 | `TEST_HTTP_CODE` | code | Last HTTP status |
 | `TEST_PING_SUCCESS_RATE` / `TEST_PING_FAILURE_RATE` | ratio | Probe outcome ratios |
 | `TEST_TTFB_AVG` / `TEST_TTFB_P95` | ms | Time to first byte |
 | `TEST_TLS_HANDSHAKE_AVG` | ms | TLS handshake time (https only) |
+| `TEST_DNS_LOOKUP_AVG` / `TEST_DNS_LOOKUP_P95` | ms | Local DNS lookup time; absent (not zero) when a proxy resolves the hostname |
 
 ## Speed — `http_speed` (stream)
 
@@ -71,13 +73,20 @@ not a general runtime.
 ## Decision metric mapping
 
 Adapters map matrix IDs to decision metrics (`rtt.p50_ms`, `rtt.p95_ms`,
-`rtt.jitter_ms`, `loss.rate`, `ttfb.p95_ms`, `throughput.download_bps`, …). The
-generic adapter's mapping is in `adapters/generic/session.go`
-(`DecisionMetric`). Matrices not mapped are still persisted; they simply do not
-feed the default policies.
+`rtt.jitter_ms`, `loss.rate`, `loss.burst_max`, `ttfb.p95_ms`,
+`throughput.download_bps`, `udp.reachable`, `udp.rtt_ms`, …). The generic
+adapter's mapping is in `adapters/generic/session.go` (`DecisionMetric` and
+`Session.observeBurstLoss`). Matrices not mapped are still persisted; they
+simply do not feed the default policies.
+
+Passive host telemetry is not a Matrix. `Session.IngestPassive` stores it under
+separate `passive.*` names with `SourcePassiveTelemetry`, so it can never be
+mistaken for active-probe data; `passive.tcp_retransmits` and
+`passive.quic_loss_rate` are the host-provided TCP/QUIC statistics.
 
 ## Not in the catalog
 
-DNS timing through a proxy path, QUIC handshake, ICMP, packet-loss sequences from
-passive telemetry and remote-observer results are not matrices in this version.
-They are explicit gaps, not hidden zeros.
+QUIC handshake/0-RTT probing, ICMP, path-MTU discovery and remote-observer
+matrix ingestion are not implemented in this version. They are explicit gaps,
+not hidden zeros. QUIC statistics that a host already observes passively are
+accepted through `PassiveSample.QUICLossRate`; that is not a handshake probe.

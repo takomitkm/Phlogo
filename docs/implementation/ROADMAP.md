@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
 > 状态：当前实现
-> 证据基准：working tree 2026-12-11（HEAD b046512ecf2eee5ce5609d7169ca9f2dc8c6627a）
+> 证据基准：working tree 2026-12-11（功能 tip `70ee5f9` + 后续文档/测试）
 
 This document separates what is present in the working tree from what is
 deferred. Every deferred item is a plan, not an implemented capability. Where a
@@ -42,9 +42,10 @@ Implemented and covered by `domain/path_test.go`:
   invariants, confidence, validity and freshness; `PassiveSample` carrying
   `DemandActive` context (low throughput must not be treated as a bad path when
   there is no real demand); `NetworkEvent`; `PathChange`.
-- **Workloads**: built-ins `online_game`, `voice`, `video`, `download`, `web`,
-  `general_vpn`; `ParseWorkload` rejects unknown built-ins by design, while
-  custom workloads are supported through policy registration.
+- **Workloads**: built-ins `online_game`, `game_udp`, `voice`, `voice_video`,
+  `video`, `streaming`, `download`, `web`, `general_vpn`; `ParseWorkload`
+  rejects unknown built-ins by design, while custom workloads are supported
+  through policy registration.
 
 ### 1.2 Decision layer — `selection/policy.go`, `selection/decision.go`
 
@@ -89,15 +90,17 @@ Implemented and covered by `selection/decision_test.go`:
 - **`adapters/generic`**: `Host` (identity, capabilities, generation, paths,
   path-aware stream/packet dialers) and `Session` (measure a path, ingest
   observations, build candidates, recommend, apply feedback, refresh/diff and
-  persist path metadata). Unknown paths are rejected; there is no direct-dial
-  fallback.
-- **`adapters/mihomo` + `cmd/phlogognosis-agent`**: production selection agent.
-  It measures a dedicated measurement Selector group through a per-group SOCKS
-  listener and applies the recommendation to the live Selector via the host API.
-  Mihomo derives the measurement group/listener from a real YAML; sing-box uses
-  `-derive-singbox` on the old converter output (live+measure selectors, two
-  SOCKS inbounds, Clash API). Fail-open: a failed cycle never changes the live
-  group.
+  persist path metadata). It also consumes passive telemetry and network/path
+  change feeds; passive data stays under separate `passive.*` names. Unknown
+  paths are rejected; there is no direct-dial fallback.
+- **`adapters/mihomo` + `adapters/xray` + `cmd/phlogognosis-agent`**: production
+  selection agents. They measure a dedicated measurement surface through
+  per-path SOCKS listeners and apply the recommendation to the live Selector
+  (Mihomo/sing-box via the Clash API) or Xray balancer (`xray api bo`). Mihomo
+  derives the measurement group/listener from a real YAML; sing-box uses
+  `-derive-singbox` on the old converter output; Xray uses `-derive-xray` on the
+  converter's `v2ray` URI list (per-node SOCKS inbounds + live balancer). Fail-open:
+  a failed cycle never changes the live selection.
 - **`adapters/standalone`**: reference host that builds real direct paths,
   optionally bound to a local IP and `tcp`/`tcp4`/`tcp6` family, with a dial audit
   trail and recorded selection. It never claims proxy-tunnel validation.
@@ -147,8 +150,13 @@ proxy exits, and a lowest-p50 recommendation. Details are in
 sing-box was also tested: the old Sub-Store sidecar (commit `44341ec`) converted
 the same real YAML, `-build-singbox` wrapped the outbounds into a runnable config
 with one SOCKS inbound per node, and the school machine measured six sing-box
-paths (tool `8254760`, sing-box v1.14.8). Xray is still untested; the sidecar's
-`v2ray` target outputs URI lines and would need separate full-config assembly.
+paths (tool `8254760`, sing-box v1.14.8).
+
+Xray was tested from the same sidecar's `v2ray` target: `-derive-xray` built six
+per-node SOCKS measurement inbounds plus a live balancer, and the school run
+(Actions bundle commit `70ee5f9`, Xray v26.11.9) measured six VLESS nodes,
+selected node-03, applied the balancer override, and observed live egress
+`85.234.83.223` through the live SOCKS port.
 
 ### 1.5 Demonstrated behavior (real run, not a claim)
 
@@ -183,8 +191,7 @@ would have to exist first.
 
 | Deferred item | Current state / reason | Trigger to start |
 |---|---|---|
-| Xray adapter / selection control | Mihomo and sing-box are controlled by `adapters/mihomo` + `cmd/phlogognosis-agent`; Xray is not implemented. Xray has a different API (`SetOverrideTarget` via gRPC/CLI) and does not support Hysteria2 nodes. | A real Xray config with Vless outbounds and a balancer; then apply overrides through `xray api bo`. Core stays engine-independent; credentials stay with the host. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
-| Local daemon + IPC | Core is an embedded library. No process, socket, HTTP server or IPC surface exists. | More than one local consumer needs a shared selection, or the host requires process isolation. The minimal HTTP surface in §3 is the starting point; fail-open is mandatory. |
+| Local daemon + IPC | Core is an embedded library. The production agents expose a small loopback HTTP API (`internal/agentapi`: health/paths/recommend/observe), but there is no shared multi-consumer daemon, UDS or Named Pipe. | More than one local consumer needs a shared selection, or the host requires process isolation. The minimal HTTP surface in §3 is the starting point; fail-open is mandatory. |
 | Automated netem scenarios | The execution environment is WSL2 non-root and has no `tc`; no kernel-level impairment is scripted. Current tests use local HTTP servers with server-side delay/drop and loopback direct paths. | A Linux runner with root (or a network namespace helper) and `tc` is available in CI, and the scenario can be made deterministic and bounded. Keep the current local-server tests as the fast layer. |
 | QUIC handshake probing | Transport is currently a coarse host-neutral label; probe paths are TCP/HTTP and UDP. No QUIC handshake, 0-RTT or migration probing exists. | A host exposes a QUIC path dialer and handshake metadata, and the product needs handshake-level metrics rather than HTTP RTT. |
 | IPv6 STUN / NAT classification | STUN parsing already decodes IPv6 XOR-MAPPED-ADDRESS (`decodeSTUNAddress`), but NAT mapping/filtering classification is exercised only with IPv4 loopback test servers; no IPv6 alternate-endpoint scenario or deployment validation exists. | An IPv6 STUN server pair with a real alternate address is available, and the product needs IPv6 NAT classification. Until then, IPv6 NAT type must remain `unknown` rather than guessed. |
@@ -196,19 +203,23 @@ would have to exist first.
 | Pareto / ML selection | Selection is deterministic lexicographic ranking with hysteresis. No Pareto frontier, learned model, training pipeline or online learning exists. | Enough labeled feedback/outcome data exists, and measured evidence shows lexicographic rules are insufficient. Any ML path must keep an explainable fallback and must not regress the current deterministic tests. |
 | Mobile low-power profile | Scheduler supports idle suspension and lazy probing, but there is no mobile/battery/radio-aware profile, no metered-network policy beyond the byte budget. | A mobile host integration reports battery/radio/metering state, and the product needs a distinct probing cadence. |
 
-## 3. Daemon DEFER: minimal future HTTP surface (尚未实现的计划)
+## 3. Agent local API and deferred daemon surface
 
-This section is a sketch only. No HTTP server, listener, IPC channel or daemon
-process exists in the working tree. The surface is intentionally small and
-host-neutral.
+`internal/agentapi` implements a small loopback HTTP API used by the production
+agents: `GET /v1/health`, `GET /v1/paths`, `GET /v1/recommend` and
+`POST /v1/observe` (observations/passive samples). It is not a daemon: it lives
+inside one agent process, binds only to loopback and requires a Bearer token.
+A shared daemon / UDS / Named Pipe surface remains deferred.
+
+The broader host-neutral daemon sketch is:
 
 | Method and path | Purpose |
 |---|---|
 | `GET /v1/paths` | List the current path catalog: path IDs, template/host refs, generation, revision, validation state, capabilities. Read-only. |
-| `POST /v1/paths` | Register or refresh host paths for a generation. Must validate identity, generation and capability honesty; unknown fields are rejected, not guessed. |
-| `POST /v1/observe` | Ingest observations, passive samples and selection feedback with provenance. Must reject end-to-end samples without a path ID. |
-| `GET /v1/recommend?workload=&target=` | Return a recommendation: selected/ranked/exploration paths, weights, confidence, excluded reasons, missing metrics, validity and re-evaluation conditions. |
-| `GET /v1/health` | Return `api_version` and `capabilities[]` so a host can decide whether the daemon understands the contract. |
+| `POST /v1/paths` | Register or refresh host paths for a generation. Must validate identity, generation and capability honesty; unknown fields are rejected, not guessed. Not applicable to the current agent mode, which derives paths from host configuration. |
+| `POST /v1/observe` | Ingest observations and passive samples with provenance. Must reject end-to-end samples without a path ID. Implemented in the agent API. |
+| `GET /v1/recommend?workload=&target=` | Return a recommendation: selected/ranked/exploration paths, weights, confidence, excluded reasons, missing metrics, validity and re-evaluation conditions. The current agent returns its last recommendation; workload/target selection is fixed by its config. |
+| `GET /v1/health` | Return `api_version` and `capabilities[]` so a host can decide whether the daemon understands the contract. Implemented. |
 
 Contract requirements for that future daemon:
 

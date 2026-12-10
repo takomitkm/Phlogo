@@ -1,7 +1,7 @@
 # Implementation Report
 
 > 状态：当前实现（含验收与偏差）
-> 证据基准：working tree 2026-12-11；基线 `b046512`（main）
+> 证据基准：working tree 2026-12-11；功能 tip `70ee5f9`（Xray 适配器与决策补齐）
 > 证据规则：每条结论可回指文件/函数或命令输出；未实现项显式标注。
 
 ## 0. Basic information
@@ -9,16 +9,15 @@
 - Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
-- Functional end commit: `8254760` (Mihomo + sing-box real-proxy E2E harness and
-  Actions bundle); documentation tip at the time of writing: `f7dc1aa`.
-  Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
+- Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
   `a9401bd` (unified PhlogoGnosis rename), `b046512` (Mihomo E2E), `8254760`
-  (sing-box E2E). All pushes were fast-forwards. CI runs `48608662642` (Go verify), `48608664538` and `48610954317`
-  (E2E build, latest workflow) passed; earlier runs `48597695348`,
-  `48601815284`, `48601816561`, `48604707996` also passed.
+  (sing-box E2E), `70ee5f9` (Xray adapter, decision coverage, Xray E2E bundle).
+  All pushes were fast-forwards. CI runs `48608662642` (Go verify),
+  `48631578306` (E2E build including Xray) passed; earlier runs `48597695348`,
+  `48601815284`, `48601816561`, `48604707996`, `48610954317` also passed.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
-- Package count: 19 (`go list ./... | wc -l`), including `cmd/phlogo-e2e`.
+- Package count: 24 (`go list ./... | wc -l`), including both adapters and agent.
 
 ## 1. Final architecture
 
@@ -56,7 +55,7 @@ Dependency direction is enforced: Core packages do not import `adapters/`
 ## 3. Domain model
 
 **已完整实现并验证** (`domain/path.go`, `domain/observation.go`,
-`domain/workload.go`, `domain/path_test.go`).
+`domain/path_test.go`).
 
 - Three layers: `PathTemplate`, `PathInstance`, `Observation`.
 - `path_id` = UUIDv5 over a SHA-256 fingerprint of entry + ordered hop identities +
@@ -97,14 +96,17 @@ One macro execution still serves all matrices referencing it (test
 | Capability | Status |
 |---|---|
 | TCP/HTTP connect, RTT, TTFB, TLS handshake, status, loss, p50/p95/jitter, samples | Implemented |
+| Per-probe loss sequence and RFC 3611-style burst/gap summaries | Implemented (`TEST_PING_LOSS_SEQUENCE` → `loss.burst_*`) |
+| Local DNS lookup timing | Implemented; absent (not zero) when the proxy resolves the hostname |
 | Download/upload real bytes, average/max/per-second, byte+duration caps, truncation flag, budget | Implemented |
 | UDP request/response, connectivity, RTT, STUN binding/mapped address | Implemented |
 | NAT mapping/filtering/type (RFC 5780-style), `unknown` with reason when insufficient | Implemented with limits |
 | GeoIP (country/region/city/ISP/ASN/org/timezone), replaceable provider | Implemented (provider required) |
 | IPv4/IPv6 stack probing | Implemented |
 | Restricted script DSL | Implemented (not a sandbox) |
-| Passive telemetry intake | Interface + types implemented; no host feed shipped |
-| QUIC handshake, DNS timing via proxy, ICMP | Not implemented (DEFER / absent) |
+| Passive telemetry intake | Implemented (`Session.IngestPassive` / `ConsumePassive`); host feed required |
+| Host-provided TCP retransmit / QUIC loss statistics | Accepted through `PassiveSample`; not an active probe |
+| QUIC handshake, ICMP, path-MTU discovery | Not implemented (DEFER / absent) |
 
 ## 7. MiaoSpeed reference outcome
 
@@ -158,15 +160,16 @@ recovery, cold start, unknown≠zero, custom policy and EWMA non-influence.
 
 ## 12. Adapter system
 
-**已完整实现并验证** (`adapters/generic`, `adapters/standalone`).
+**已完整实现并验证** (`adapters/generic`, `adapters/standalone`,
+`adapters/mihomo`, `adapters/xray`).
 
 Generic: host contract, validation/generation checks, path-specific dialing,
 session measure/recommend/apply/refresh, persistence, no direct fallback.
 Standalone: real direct paths with local-address/family binding, selection record,
 dial audit. Tests prove causality (same URL reaches different servers per path;
 bound 127.0.0.2 traffic) and path removal/invalidation.
-
-**尚未实现（有意）**: Mihomo/Xray/sing-box adapters; no such directories exist.
+Mihomo/Xray adapters implement the production selection agent; sing-box shares
+the Mihomo Clash-API adapter. They are outside Core and do not change scoring.
 
 ## 13. Standalone demo method
 
@@ -186,11 +189,12 @@ direct-path only and says so.
 
 ## 14. Modules added/changed/removed
 
-Added: `domain/path.go`, `domain/observation.go`, `domain/workload.go`,
+Added: `domain/path.go`, `domain/observation.go`,
 `security/`, `measurement/budget.go`, `measurement/netmacro/stun.go`,
 `selection/policy.go`, `selection/decision.go`, `storage/records.go`,
 `scheduler/periodic.go`, `adapters/generic/`, `adapters/standalone/`,
-`cmd/phlogognosis-demo/`, `examples/`. Modified: engine contract, measurement
+`adapters/mihomo/`, `adapters/xray/`, `internal/agentapi/`, `internal/socks/`,
+`cmd/phlogognosis-demo/`, `cmd/phlogognosis-agent/`, `examples/`. Modified: engine contract, measurement
 registry/executor/netmacro/defaults/scriptmacro, scheduler, storage, config,
 observability redaction, README, CI, architecture docs. Removed: nothing this
 round; historical docs and `_evidence/` preserved.
@@ -279,24 +283,28 @@ battery measurement was performed.
 - JSON storage rewrites the whole document.
 - netem CI scenarios are DEFER (no root/tc); local controlled servers are the
   substitute.
-- No Mihomo/Xray/sing-box adapters, no daemon, no multi-hop orchestration, no
-  connection migration/MPTCP, no Pareto/ML selection, no PQC/WASM.
+- QUIC handshake, ICMP and path-MTU discovery are not implemented; host-provided
+  QUIC/TCP passive statistics are accepted but not actively verified.
+- No shared multi-consumer daemon/UDS (the agents expose a loopback HTTP API), no
+  multi-hop orchestration, no connection migration/MPTCP, no Pareto/ML selection,
+  no PQC/WASM.
 - Historical audit and research documents under `docs/refactor/`,
   `docs/golang-port/`, `docs/archive/` and `docs/research/` keep the old name
   `Phlogo`; they are records of the pre-rename project, not current naming.
 
-## 21. Future host integration
+## 21. Host integration
 
-**已实现但存在限制** (documented path; host-specific code absent).
+**已实现** for the embedded contract and the production agent API.
 
 Implement `generic.Host`, build `generic.Adapter` and `generic.Session`, measure per
 path, call `Recommend`, return/apply the recommendation and report feedback. The
-minimal future daemon HTTP surface is sketched in
-`docs/architecture/HOST-INTEGRATION-API.md` and is **not implemented**.
+production agents additionally expose `internal/agentapi` with loopback-only
+Bearer-token `GET /v1/health`, `GET /v1/paths`, `GET /v1/recommend` and
+`POST /v1/observe`. A shared daemon / UDS / Named Pipe surface remains deferred.
 
 ## 22. Real proxy end-to-end validation
 
-**已完整实现并验证** for Mihomo and sing-box on the school machine
+**已完整实现并验证** for Mihomo, sing-box and Xray on the school machine
 (`docs/implementation/E2E-REAL-PROXY.md`).
 
 `cmd/phlogo-e2e` derives an isolated minimal Mihomo config from a real YAML,
@@ -319,28 +327,32 @@ v1.14.8) measured six paths. Direct egress `183.11.219.30`; proxy exits
 `85.234.83.209`, `95.85.94.15`, `85.234.83.223`, `18.162.160.64`,
 `16.163.165.218`, `16.163.203.181`; recommendation node-02 (p50 372.0 ms).
 
-**尚未实现**: Xray was not tested. The sidecar's `v2ray` target emits URI lines,
-which would require a separate full Xray config assembly; the static SOCKS host
-needed for any per-node core is implemented.
+Xray was tested from the same sidecar's `v2ray` target. `-derive-xray` emits a
+runnable config with six per-node SOCKS measurement inbounds, a live SOCKS
+balancer (`phlogo-live`) and `RoutingService`; the school run (Actions bundle
+`70ee5f9`, Xray v26.11.9) measured six VLESS nodes, selected node-03, applied the
+balancer override and observed live egress `85.234.83.223`. Xray has no native
+Hysteria2 outbound in this path, so only VLESS URIs from the converter output are
+selected.
 
-## 23. Production selection replacement (Mihomo / sing-box)
+## 23. Production selection replacement (Mihomo / sing-box / Xray)
 
-**已完整实现并验证** for Mihomo and sing-box on the school machine
+**已完整实现并验证** for Mihomo, sing-box and Xray on the school machine
 (`docs/adapters/SELECTION-AGENT.md`).
 
-`adapters/mihomo` + `cmd/phlogognosis-agent` measure a dedicated measurement
-group through a per-group SOCKS listener and pin the live Selector group to the
-recommended node via the host API. A failed cycle leaves the live group unchanged
-(fail-open); existing connections are not migrated.
+`adapters/mihomo`/`adapters/xray` + `cmd/phlogognosis-agent` measure a dedicated
+measurement surface through per-path SOCKS listeners and pin the live selection
+to the recommended node (Clash API Selector, or `xray api bo`). A failed cycle
+leaves the live selection unchanged (fail-open); existing connections are not
+migrated.
 
 - Mihomo v1.19.34: six real nodes; selected node-02; `applied=true`; `live_now` =
   node-02; live mixed-port egress `95.85.94.15` vs direct `183.11.219.30`.
 - sing-box v1.14.8 (converted with the old Sub-Store sidecar): six nodes; selected
   node-02; `applied=true`; `live_now` = node-02; live SOCKS egress `95.85.94.15`.
-
-**尚未实现**: Xray selection control. Xray exposes `SetOverrideTarget` via its
-gRPC/CLI (`xray api bo`), but it has a different config/API model and does not
-support Hysteria2; a full Xray adapter remains a roadmap item.
+- Xray v26.11.9 (same sidecar, `v2ray` target): six VLESS nodes; selected
+  node-03; `applied=true`; live exit `85.234.83.223`, matching the node-03
+  measurement exit.
 
 ## Acceptance matrix
 
@@ -354,13 +366,13 @@ support Hysteria2; a full Xray adapter remains a roadmap item.
 | A-06 gofmt | Pass | empty |
 | A-07 go vet | Pass | exit 0 |
 | A-08 build | Pass | exit 0 |
-| A-09 unit tests | Pass | 18 packages ok |
+| A-09 unit tests | Pass | 24 packages ok |
 | A-10 race | Pass | no DATA RACE |
 | A-11 bench smoke | Pass | exit 0; full bench recorded |
 | A-12 fuzz smoke | Pass | 211,283 execs |
 | A-13 ewma golden | Pass | `TestEWMABaselineFixture` unchanged |
 | A-14 Core clean | Pass | `CORE_CLEAN` |
-| A-15 no host adapter dirs | Pass | `adapters/` = README + generic + standalone |
+| A-15 adapters present | Pass | `adapters/` = README + generic + standalone + mihomo + xray |
 | A-16 generic path probe | Pass | `TestPathSpecificDialProvesRouting` |
 | A-17 standalone runnable | Pass | demo run recorded |
 | A-18 demo not mock | Pass | real sockets; server-side behavior only |
@@ -374,15 +386,15 @@ support Hysteria2; a full Xray adapter remains a roadmap item.
 | A-26 storage restart | Pass | `TestStorePersistsPathsRecommendationsAndFeedback` |
 | A-27 dependencies/licenses | Pass | only uuid; THIRD_PARTY updated |
 | A-28 docs vs code | Pass | sampled below |
-| A-29 README accurate | Pass | no host-adapter claim; adapter guide present |
+| A-29 README accurate | Pass (scope superseded by D-012) | README claims only the validated Mihomo/sing-box/Xray adapters and documents the evidence; adapter guide present |
 | A-30 no false completion | Pass | tri-state markers in this report |
 | A-31 netem | DEFER | no root/tc; documented in TEST-STRATEGY |
 | A-32 comparison | Not performed | no comparable environment; stated |
 | A-33 deviations complete | Pass | §Deviations |
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
 | A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
-| A-36 other cores | Pass for sing-box | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`), six real nodes and distinct exits; Xray not tested |
-| A-37 selection replacement | Pass for Mihomo + sing-box | Agent tool `871f9e3`: `applied=true`, `live_now` equals selected node, live egress matches; Xray not implemented |
+| A-36 other cores | Pass for sing-box + Xray | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`); Xray v26.11.9 via sidecar `v2ray` target (tool `70ee5f9`), six VLESS nodes and distinct exits |
+| A-37 selection replacement | Pass for Mihomo + sing-box + Xray | Agent tool `871f9e3`/`70ee5f9`: `applied=true`, live selection equals selected node, live egress matches; Xray evidence `xray-school-agent.out` / `xray-school-status.json` |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
 
@@ -398,6 +410,8 @@ support Hysteria2; a full Xray adapter remains a roadmap item.
 | D-006 | §3.2/§3.3 | Single serial agent; no per-file lock/backup artifacts | Single-owner `OWNERS.tsv` recorded; no concurrent writers; git HEAD is the recovery baseline | OPEN (process note) |
 | D-007 | §6.6.4 | Authoritative report location | Report written to `docs/implementation/`; architecture copy is a pointer | RESOLVED |
 | D-008 | §10.3 | Demo phase transitions | `Session.ResetSeries` used at scripted phase boundaries for readability; production relies on age/generation | RESOLVED |
+| D-011 | Xray school E2E | First attempt started Xray with `Start-Process` in one SSH invocation; the process died when that SSH session ended, so all measurements failed to connect. | Run Xray, agent and cleanup in one SSH session (`phlogo-xray-school-e2e.ps1`); rerun succeeded with six nodes, `applied=true`, live exit `85.234.83.223`. | RESOLVED |
+| D-012 | Phase 4 hard constraint / G6-3 (no Mihomo/Xray/sing-box adapters) | The user later explicitly requested real-world testing against their actual proxy config and a production replacement for native selection in Mihomo/sing-box/Xray. | Implemented adapters and production agent as the later user goal; Core remains engine-independent. README/acceptance matrix updated to the superseding scope. | RESOLVED |
 
 ## Documentation sampling (A-28)
 

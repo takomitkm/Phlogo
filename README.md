@@ -74,28 +74,30 @@ selection and never touches a running user instance.
 go run ./cmd/phlogo-e2e -spawn ./mihomo -config /path/to/real-mihomo.yaml   -group <selector-group> -nodes 6 -workload general_vpn   -url https://www.gstatic.com/generate_204 -out evidence.json
 ```
 
-GitHub Actions builds Linux/Windows binaries plus matching Mihomo and sing-box
-releases (`.github/workflows/e2e-build.yml`). School-machine runs through the
+GitHub Actions builds Linux/Windows binaries plus matching Mihomo, sing-box and
+Xray releases (`.github/workflows/e2e-build.yml`). School-machine runs through the
 user's real Mihomo config are recorded in
-[E2E-REAL-PROXY.md](docs/implementation/E2E-REAL-PROXY.md): Mihomo and sing-box
-(converted with the old Sub-Store sidecar), six real nodes each, distinct public
-exits versus direct egress, and lowest-RTT recommendations.
+[E2E-REAL-PROXY.md](docs/implementation/E2E-REAL-PROXY.md): Mihomo, sing-box and
+Xray (converted with the old Sub-Store sidecar), six real nodes each, distinct
+public exits versus direct egress, and lowest-RTT recommendations.
 
 `cmd/phlogognosis-agent` goes one step further: it replaces a Mihomo or sing-box
-Selector group's native choice. Probing runs through a dedicated measurement group
-and listener, so live traffic is not disturbed; only the final recommendation is
-applied to the live group. See
+Selector group's native choice, or an Xray balancer's choice. Probing runs through
+a dedicated measurement group/surface, so live traffic is not disturbed; only the
+final recommendation is applied to the live selection. See
 [SELECTION-AGENT.md](docs/adapters/SELECTION-AGENT.md).
 
 ## Status and scope
 
-- **No Mihomo, Xray or sing-box adapter is implemented**; there are no empty
-  adapter directories for them, and no engine dependency is imported.
+- **Production adapters exist for Mihomo, sing-box and Xray** in
+  `adapters/mihomo`/`adapters/xray` + `cmd/phlogognosis-agent`; Core does not
+  import any engine-specific dependency.
 - No proxy configuration parser, no MiaoSpeed WebSocket protocol, no admin API, no
-  PostgreSQL/Redis/message queue, no daemon.
-- IPv6 STUN classification, QUIC handshake probing, multi-hop orchestration,
-  connection migration, MPTCP and a script sandbox are explicitly deferred; see
-  [ROADMAP](docs/implementation/ROADMAP.md).
+  PostgreSQL/Redis/message queue, no shared daemon (the agents expose a loopback
+  API only).
+- IPv6 STUN classification, QUIC handshake probing, ICMP/path-MTU discovery,
+  multi-hop orchestration, connection migration, MPTCP and a script sandbox are
+  explicitly deferred; see [ROADMAP](docs/implementation/ROADMAP.md).
 
 ## Write your own adapter
 

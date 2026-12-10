@@ -67,11 +67,12 @@ not exist; memory safety relies on the Go runtime.
 
 ## Daemon / IPC (deferred)
 
-There is no daemon in this version. If a local daemon is added later, the minimum
-bar is: Unix domain socket `0600` plus peer-credential checks, Named Pipe with a
-restrictive DACL, or local HTTP with a mandatory Bearer token (`127.0.0.1` alone is
-not an authorization boundary). Fail-open behavior must be specified so a Core
-crash cannot take down the host. See `docs/implementation/ROADMAP.md`.
+The production agents expose a small loopback HTTP API with a mandatory Bearer
+token; it is not a shared daemon. If a shared local daemon is added later, the
+minimum bar is: Unix domain socket `0600` plus peer-credential checks, Named Pipe
+with a restrictive DACL, or local HTTP with a mandatory Bearer token (`127.0.0.1`
+alone is not an authorization boundary). Fail-open behavior must be specified so
+a Core crash cannot take down the host. See `docs/implementation/ROADMAP.md`.
 
 ## What is not claimed
 

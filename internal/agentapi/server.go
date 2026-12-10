@@ -70,6 +70,9 @@ func NewServer(provider Provider, addr, token string) (*Server, error) {
 	return s, nil
 }
 
+// Handler returns the HTTP handler (used by tests and embedding).
+func (s *Server) Handler() http.Handler { return s.srv.Handler }
+
 // Start runs the server until ctx is canceled.
 func (s *Server) Start(ctx context.Context) error {
 	go func() {

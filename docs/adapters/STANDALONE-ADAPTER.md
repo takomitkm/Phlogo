@@ -84,7 +84,7 @@ The demo JSON files wrap the host config in a scenario object
 |---|---|---|---|
 | `core` | object | `config.Default()` | Core runtime configuration. Validated before running. |
 | `host` | object | none | `standalone.Config`; required for `-config` runs. |
-| `workload` | string | `web` | `online_game`, `voice`, `video`, `download`, `web` or `general_vpn`. |
+| `workload` | string | `web` | `online_game`, `game_udp`, `voice`, `voice_video`, `video`, `streaming`, `download`, `web` or `general_vpn`. |
 | `target` | string | `core.measurement.latency_url` | Probe URL. At least one of the two must be non-empty. |
 | `cycles` | number | `10` | Number of measurement/decision cycles. |
 | `interval_ms` | number | `1000` | Delay between cycles in milliseconds. |

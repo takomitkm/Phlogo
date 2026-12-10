@@ -54,10 +54,11 @@ current architecture.
 | `observability/` | JSON logging + redaction |
 | `adapters/generic/` | Host-neutral adapter + session |
 | `adapters/mihomo/` | Mihomo/Clash-API selection agent |
+| `adapters/xray/` | Xray balancer selection agent |
 | `adapters/standalone/` | Reference direct-path host |
 | `cmd/phlogognosis-demo/` | Runnable direct-path demo |
 | `cmd/phlogo-e2e/` | Real-proxy validation harness |
-| `cmd/phlogognosis-agent/` | Production selection agent (Mihomo/sing-box) |
+| `cmd/phlogognosis-agent/` | Production selection agent (Mihomo/sing-box/Xray) |
 
 No Mihomo, Xray, sing-box, MiaoSpeed client or WebSocket protocol is part of Core.
 Tests may contain fakes; they are not production adapters.

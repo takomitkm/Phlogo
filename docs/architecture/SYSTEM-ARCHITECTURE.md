@@ -98,7 +98,7 @@ metric names it maps onto are in `adapters/generic/session.go`
 
 ## Non-goals (this version)
 
-No Mihomo/Xray/sing-box adapter, no proxy config parser, no old admin API, no
-PostgreSQL/Redis/message queue, no MiaoSpeed client, no daemon, no multi-hop
-orchestration. See `PRODUCT-BOUNDARY.md` and
-`docs/implementation/ROADMAP.md`.
+No proxy config parser in Core, no old admin API, no PostgreSQL/Redis/message
+queue, no MiaoSpeed client, no shared daemon, no multi-hop orchestration. The
+Mihomo/sing-box/Xray production adapters live under `adapters/` and are external
+to Core. See `PRODUCT-BOUNDARY.md` and `docs/implementation/ROADMAP.md`.

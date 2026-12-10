@@ -29,12 +29,12 @@ and why" and never carries user traffic itself.
   whether and how to apply it (`selection/decision.go`, `engine.OptimizationSink`).
 - **No existing-connection migration.** Selecting a path for new connections says
   nothing about existing TCP/QUIC/UDP flows. See `CONNECTION-LIFECYCLE.md`.
-- **No host-specific adapters in this version.** Mihomo, Xray and sing-box are
-  out of scope; there are no empty adapter directories and no imports of their
-  code.
-- **No daemon required.** The supported integration is an embedded library plus a
-  reference adapter; a local daemon is deferred (see
-  `docs/implementation/ROADMAP.md`).
+- **Host adapters live outside Core.** Production selection agents exist for
+  Mihomo, sing-box and Xray under `adapters/`; Core does not import engine code
+  and no proxy engine is linked into the library.
+- **No shared daemon required.** The supported integration is an embedded library
+  plus the production agent; the agents expose a loopback control API. A shared
+  daemon/UDS is deferred (see `docs/implementation/ROADMAP.md`).
 - **No ML / reinforcement-learning selection, no fixed universal weight formula,
   no Pareto selection in v1.** Policies are explicit hard constraints plus
   lexicographic rank keys.

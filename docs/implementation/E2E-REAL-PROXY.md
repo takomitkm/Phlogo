@@ -1,6 +1,6 @@
 # Real Proxy End-to-End Validation
 
-> 状态：当前实现（Mihomo 与 sing-box 实测完成；Xray 尚未实测）
+> 状态：当前实现（Mihomo、sing-box、Xray 均已实测）
 > 证据基准：2026-12-11；学校机器 `WIN11-HV1`；Actions 构建提交 `b046512`（Mihomo）与 `8254760`（sing-box），Mihomo v1.19.34 / sing-box v1.14.8
 
 ## 1. 目标与边界
@@ -155,13 +155,22 @@ Clash API):
 - a static probe through the live SOCKS inbound returned `95.85.94.15`, matching
   the selected node's exit.
 
+Xray v26.11.9 (converter `v2ray` output → six per-node SOCKS inbounds + live
+SOCKS balancer + `RoutingService`):
+
+- six VLESS nodes measured; selected node-03; `applied=true`;
+- live SOCKS exit after the step: `85.234.83.223`, matching the selected node's
+  measured exit.
+
 This is a real replacement of the managed Selector group's native choice: the
-host's own url-test/fallback group is no longer deciding for that group. Existing
+host's own url-test/fallback group is no longer deciding for that group. For
+Xray, `xray api bo` replaces the live balancer's override target. Existing
 connections are not migrated; only new connections follow the changed selector.
 
 Raw evidence: `$PHLOGO_WORK/evidence/e2e-school-agent-status.json`,
 `e2e-school-agent-live.txt`, `e2e-school-sb-agent-status.json`,
-`e2e-school-sb-agent-live.txt`, `e2e-school-sb-live-evidence.json`.
+`e2e-school-sb-agent-live.txt`, `e2e-school-sb-live-evidence.json`,
+`xray-school-agent.out`, `xray-school-status.json`.
 
 ## 7. Repeat both runs
 
@@ -190,6 +199,17 @@ phlogo-e2e -build-singbox singbox-outbounds.json -nodes 6   -out-config config.j
 phlogo-e2e -static map.json -workload general_vpn   -url https://www.gstatic.com/generate_204 -out evidence-singbox.json -reveal-ips
 ```
 
+Xray (converter `v2ray` output → derived config/map/agent, then one-shot agent):
+
+```bash
+curl -X POST --data-binary @real-mihomo.yaml "http://127.0.0.1:13000/convert?target=v2ray" -o v2ray.out
+phlogognosis-agent -derive-xray v2ray.out \
+  -xray-config config.json -xray-map map.json -agent-config-out agent.json \
+  -xray-binary xray.exe -nodes 6 -manage=true
+# start xray with config.json, then in the same session:
+phlogognosis-agent -xray -config agent.json -once -status-out status.json
+```
+
 The credential-bearing configs and derived files are removed from the school
 machine after each run; only the tool/Mihomo binaries and a wrapper remain.
 
@@ -197,27 +217,28 @@ machine after each run; only the tool/Mihomo binaries and a wrapper remain.
 
 Proved:
 
-- Real sockets through real Mihomo nodes and through sing-box nodes created from
-  the same real subscription via the old converter; both are end-to-end paths.
+- Real sockets through real Mihomo nodes, through sing-box nodes created from the
+  same real subscription via the old converter, and through Xray VLESS nodes
+  created from the converter's `v2ray` target; all are end-to-end paths.
 - Exit IPs differ from direct school egress and across nodes; the proxy pool can
   rotate an exit between runs.
 - Phlogo measures real latency/loss/jitter and ranks real paths under
   `general-vpn-v1`.
-- An isolated derived Mihomo config avoids touching the user's live instance and
-  the original Selector is restored.
+- An isolated derived config avoids touching the user's live instance and the
+  original selection is restored (Mihomo) or left fail-open.
 - Credentials stay out of Core and out of the repository; the school-machine
   copies were removed after validation.
 
 Not proved / not done:
 
-- Xray is **not** tested.
 - No kernel-level impairment (netem) on the school machine.
 - No long-running stability or battery measurement.
 - The school machine is a Windows host; results do not generalize to mobile.
 - The harness is not a production adapter; a production host must implement
   `generic.Host` and own its credential handling.
-- sing-box coverage depends on the converter's per-protocol filtering and the
-  legacy-field cleanup; it is not full sing-box feature coverage.
+- sing-box/Xray coverage depends on the converter's per-protocol filtering and
+  legacy-field cleanup; it is not full feature coverage. Xray selects only VLESS
+  URIs, not Hysteria2.
 
 ## 9. Other cores
 
@@ -229,5 +250,6 @@ committed as a runtime dependency:
 - It emits proxy lines or a partial config, not a complete core config; the
   `-build-singbox` mode wraps those outbounds into a runnable sing-box config with
   one SOCKS inbound per node.
-- sing-box was tested this round; Xray remains untested because the `v2ray`
-  target outputs URI lines that would need a separate full Xray config assembly.
+- sing-box and Xray were tested this round. Xray uses the `v2ray` target's URI
+  lines and assembles a full config through `-derive-xray` (per-node SOCKS
+  measurement inbounds + live balancer).

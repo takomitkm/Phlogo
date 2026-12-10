@@ -1,8 +1,8 @@
 name: E2E build
 
 # Builds the real-proxy validation harness for Linux and Windows plus matching
-# Mihomo releases. One Ubuntu runner produces the whole bundle so the school
-# machine does not need a Windows runner in the queue.
+# Mihomo, sing-box and Xray releases. One Ubuntu runner produces the whole bundle
+# so the school machine does not need a Windows runner in the queue.
 on:
   workflow_dispatch:
     inputs:

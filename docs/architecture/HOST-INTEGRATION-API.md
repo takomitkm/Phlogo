@@ -32,10 +32,18 @@ interfaces needed for the operations the host actually calls.
 `cmd/phlogognosis-agent` is the first production integration. For Mihomo it
 derives a dedicated measurement Selector group and SOCKS listener from a real
 YAML; for sing-box it derives live/measure selectors, two SOCKS inbounds and a
-Clash API from the old converter output. It measures through the measurement
-group and applies the recommendation to the live Selector. A failed cycle leaves
-the live group untouched (fail-open). The optional local read-only API is
-loopback-only with a Bearer token. Xray is not implemented.
+Clash API from the old converter output; for Xray it derives per-node SOCKS
+measurement inbounds, a live SOCKS balancer and the `RoutingService` API from the
+old converter's `v2ray` URI list, then applies the choice with `xray api bo`.
+Each agent measures through the dedicated measurement surface and applies the
+recommendation to the live selection. A failed cycle leaves the live selection
+untouched (fail-open).
+
+The optional local API (`internal/agentapi`) is loopback-only with a Bearer
+token. It exposes `GET /v1/health`, `GET /v1/paths`, `GET /v1/recommend` and
+`POST /v1/observe` (host-pushed observations/passive samples). `POST /v1/paths`
+is not applicable to agent mode because the path catalog is derived from the host
+configuration; embedded hosts register paths through the generic Host contract.
 
 ## Embedded flow
 
@@ -78,21 +86,27 @@ A host must be able to continue forwarding traffic if PhlogoGnosis is unavailabl
 returns no recommendation. Core never owns the data plane, so the host's default
 path/selection must remain usable; recommendation failure is not a traffic outage.
 
-## Future daemon surface (deferred)
+## Agent local API and future daemon surface
 
-If a local daemon is introduced, the minimum protocol sketch is:
+The production agents expose `internal/agentapi` on loopback with a mandatory
+Bearer token: `GET /v1/health`, `GET /v1/paths`, `GET /v1/recommend` and
+`POST /v1/observe`. It is an agent-scoped control surface, not a shared daemon;
+`POST /v1/paths` is not applicable because agent paths are derived from host
+configuration.
+
+If a shared local daemon is introduced, the broader protocol sketch is:
 
 - `GET /v1/paths`
-- `POST /v1/paths`
+- `POST /v1/paths` (host registration)
 - `POST /v1/observe`
 - `GET /v1/recommend?workload=&target=`
 - `GET /v1/health` including `api_version` and `capabilities[]`
 
 IPC security (UDS `0600` + peer credentials, Named Pipe DACL, or local HTTP with a
-mandatory Bearer token) is required; `127.0.0.1` alone is not authorization. This
-protocol is **not implemented** in this version.
+mandatory Bearer token) is required; `127.0.0.1` alone is not authorization. The
+shared daemon / UDS / Named Pipe part remains deferred.
 
 ## What is intentionally absent
 
-No Mihomo/Xray/sing-box adapter, no Clash API/gRPC integration, no proxy config
-parsing, no subscription handling, no admin UI, no remote control plane.
+No proxy config parser in Core, no subscription handling, no admin UI, no remote
+control plane, no shared daemon or UDS/Named Pipe.

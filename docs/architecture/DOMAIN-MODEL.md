@@ -64,9 +64,10 @@ not change it, a structural change does.
 
 ## Workload
 
-`domain/workload.go` defines `online_game`, `voice`, `video`, `download`, `web`,
-`general_vpn`. Policy behavior is not in the domain type: it lives in
-`selection/policy.go`, where callers may register custom workloads.
+`domain/observation.go` defines `online_game`, `game_udp`, `voice`,
+`voice_video`, `video`, `streaming`, `download`, `web`, `general_vpn`. Policy
+behavior is not in the domain type: it lives in `selection/policy.go`, where
+callers may register custom workloads.
 
 ## Invariants and non-goals
 
