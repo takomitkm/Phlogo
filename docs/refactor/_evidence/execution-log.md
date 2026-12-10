@@ -19,3 +19,9 @@
 - 16:57 声明：正在写 `docs/refactor/DEPENDENCY-GRAPH.md`（Phase 1 依赖图）。
 - 16:57 声明：正在写 `docs/refactor/_evidence/phase1-*.{json,txt,md}`（cargo metadata、cargo tree、环境变量清单等证据）。
 - 16:58 释放：Phase 1 文档与证据写入完成；未改动任何源码、`Cargo.toml`、迁移或部署文件。
+
+### Phase 2 / Phase 3
+
+- 17:25 声明：正在写 `docs/refactor/_evidence/phase2-audit.md`（六专题审计汇总）。
+- 17:30 声明：正在写 `docs/refactor/TRIM-DECISIONS.md`（逐 crate/模块/数据结构裁决）。
+- 17:30 释放：Phase 2/3 文档写入完成；未改动任何源码、`Cargo.toml`、迁移或部署文件。

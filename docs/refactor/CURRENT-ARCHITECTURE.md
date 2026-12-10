@@ -115,6 +115,9 @@ origin	https://github.com/takomitkm/Phlogo.git (push)
 - 22 个集成测试文件（`find crates apps -path '*/tests/*.rs' -o -name '*_test.rs'`）；主要分布在 `apps/curse/tests`（9）、`apps/worker/tests`（8）、`crates/database/tests`（2）、`crates/lifecycle/tests`（2）、`crates/registry/tests`（1）。
 - 无 `benches/` 目录。
 - CI workflow：`.github/workflows/ci.yml`，jobs：`lint`（fmt+clippy）、`test`（workspace tests + PostgreSQL service）、`deny`、`docker`（两镜像 + compose config）、`web-build`（pnpm typecheck+build）、`smoke`、`subscription-loop`、`backup-restore`、`postgres-auth-failure-log`。
+- CI 基线（GitHub Actions 实测，见 `_evidence/phase1-ci-baseline.md`）：
+  - commit `24dcf50`（archive 基线）：9 个 jobs 中 7 个 success；`cargo deny` failure（RUSTSEC-2026-0649 / 0650 / 0659，均为 `serde_json` advisory）；`two-db backup -> isolated restore proof` failure。
+  - commit `cd3d542`（Phase 0 文档）：8 个 success，仅 `cargo deny` 仍 failure（同一组 advisory）；说明代码本身的 check/test/clippy/docker/smoke 基线可通过，`cargo deny` 是既有外部 advisory 问题。
 - 本任务执行口径（用户明确指令）：**编译/测试/clippy 等重量级验证放在 GitHub Actions；本机只做语言检查与只读分析**。
 
 ## 与用户先前描述的差异
