@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
 )
 
 // HTTPMacro measures connection setup, HTTP status, TTFB and real response bytes.
@@ -327,7 +327,7 @@ func (UDPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measure
 		out.Errors["udp.resolve"] = err.Error()
 		return out, nil
 	}
-	payload := []byte("PHLOGO-UDP-PROBE")
+	payload := []byte("PHLOGOGNOSIS-UDP-PROBE")
 	if mode == "stun" {
 		payload = stunBindingRequest(randomTxID())
 	}

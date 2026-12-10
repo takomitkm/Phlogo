@@ -1,16 +1,16 @@
-# Phlogo Architecture
+# PhlogoGnosis Architecture
 
 > 状态：当前架构
 > 证据基准：working tree 2026-12-11
 
-This directory describes the **current** Phlogo Core design. Historical
+This directory describes the **current** PhlogoGnosis Core design. Historical
 `docs/refactor/` (Rust trim), `docs/golang-port/` (Rust→Go port), `docs/archive/`
 (legacy product) and `docs/research/` (upstream research notes) are records, not
 current architecture.
 
 ## Reading order
 
-1. [PRODUCT-BOUNDARY.md](PRODUCT-BOUNDARY.md) — what Phlogo is and is not.
+1. [PRODUCT-BOUNDARY.md](PRODUCT-BOUNDARY.md) — what PhlogoGnosis is and is not.
 2. [DESIGN-PRINCIPLES.md](DESIGN-PRINCIPLES.md) — rules and non-goals.
 3. [SYSTEM-ARCHITECTURE.md](SYSTEM-ARCHITECTURE.md) — packages and dependency direction.
 4. [PATH-MODEL.md](PATH-MODEL.md) — PathTemplate / PathInstance / Observation.
@@ -54,7 +54,7 @@ current architecture.
 | `observability/` | JSON logging + redaction |
 | `adapters/generic/` | Host-neutral adapter + session |
 | `adapters/standalone/` | Reference direct-path host |
-| `cmd/phlogo-demo/` | Runnable demo |
+| `cmd/phlogognosis-demo/` | Runnable demo |
 
 No Mihomo, Xray, sing-box, MiaoSpeed client or WebSocket protocol is part of Core.
 Tests may contain fakes; they are not production adapters.

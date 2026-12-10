@@ -95,7 +95,7 @@ evidence only.
 - **Substitute now**: local controllable HTTP servers (`httptest`) with
   server-side delay and connection drop (hijack + close), measured through two
   real loopback direct paths bound to `127.0.0.1` / `127.0.0.2`. The
-  `phlogo-demo -local` scenario uses this shape across four phases: baseline,
+  `phlogognosis-demo -local` scenario uses this shape across four phases: baseline,
   flip, failure and recovery. STUN classification uses a fake UDP STUN server
   with primary/alternate address and port.
 - **Trigger to add netem**: a Linux CI runner (or dedicated host) with root or a
@@ -126,7 +126,7 @@ go test -v ./adapters/...                              # adapter tests only
 go test -v ./selection ./domain ./measurement/... ./scheduler ./storage ./security ./config
 go test -run 'TestStoreLoadsLegacyRunsOnlyFile|TestStoreAuxRetention' ./storage
 go test -run 'TestPathSpecificDialProvesRouting|TestUnknownPathAndNoDirectFallback' ./adapters/generic
-go run ./cmd/phlogo-demo -local -cycles 20 -interval 350ms
+go run ./cmd/phlogognosis-demo -local -cycles 20 -interval 350ms
 ```
 
 Observed on 2026-12-11 in WSL2 with go1.26.8 linux/amd64:
@@ -135,7 +135,7 @@ Observed on 2026-12-11 in WSL2 with go1.26.8 linux/amd64:
 - `go vet ./...` — success, no output.
 - `go build ./...` — success.
 - `go test -count=1 ./...` — 18 packages; 14 `ok`; 4 `[no test files]`
-  (`cmd/phlogo-demo`, `examples/integrations`, `measurement/defaults`,
+  (`cmd/phlogognosis-demo`, `examples/integrations`, `measurement/defaults`,
   `observability`).
 - `go test -race -count=1 ./...` — every test-bearing package `ok`, no DATA
   RACE.

@@ -64,7 +64,7 @@ generic.NewSession(adapter, executor, decisionEngine)
 
 ## Fail-open requirement
 
-A host must be able to continue forwarding traffic if Phlogo is unavailable or
+A host must be able to continue forwarding traffic if PhlogoGnosis is unavailable or
 returns no recommendation. Core never owns the data plane, so the host's default
 path/selection must remain usable; recommendation failure is not a traffic outage.
 

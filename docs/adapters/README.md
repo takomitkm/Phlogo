@@ -3,7 +3,7 @@
 > 状态：当前实现
 > 证据基准：working tree 2026-12-11
 
-`adapters/` is the host-facing edge of Phlogo Core. An adapter translates a
+`adapters/` is the host-facing edge of PhlogoGnosis Core. An adapter translates a
 host's path catalog, per-path dialers and optional selection applier into the
 engine contract, feeds real path measurements into Core, and returns Core's
 recommendation to the caller. It does not score, rank or decide: those stay in
@@ -15,7 +15,7 @@ Core.
 |---|---|---|
 | `adapters/generic/` | Host-neutral adapter. `Host` is the host contract; `Adapter` implements the path engine interfaces; `Session` runs measure/recommend/apply. | Implemented |
 | `adapters/standalone/` | Reference host with real direct paths (local-address and IP-family variants). Also implements the optional selection applier. | Implemented, direct paths only |
-| `cmd/phlogo-demo/` | Runnable demo: embedded loopback scenario or JSON-configured standalone host. | Implemented |
+| `cmd/phlogognosis-demo/` | Runnable demo: embedded loopback scenario or JSON-configured standalone host. | Implemented |
 | `examples/integrations/generic_host.go` | Minimal, compilable `generic.Host` starting point. | Implemented |
 | `examples/config/local-demo.json` | Config-driven demo against a local HTTP server on `127.0.0.1:8080`. | Implemented |
 | `examples/config/public-demo.json` | Config-driven demo against `https://www.gstatic.com/generate_204` with IPv4/IPv6 direct paths. | Implemented |
@@ -32,7 +32,7 @@ host (proxy engine, OS router, test rig)
 adapters/generic ──uses──► domain, engine, measurement, selection, storage, security
   ▲
   │ engine contract
-Phlogo Core (measurement, scheduler, scoring, selection, storage)
+PhlogoGnosis Core (measurement, scheduler, scoring, selection, storage)
 ```
 
 Rules:

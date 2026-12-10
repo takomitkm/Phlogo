@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
-	"github.com/takomitkm/Phlogo/scoring"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/scoring"
 )
 
 // Candidate is one scored node.

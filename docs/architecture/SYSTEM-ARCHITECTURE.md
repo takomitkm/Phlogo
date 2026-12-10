@@ -5,7 +5,7 @@
 
 ## Responsibilities
 
-Phlogo Core owns:
+PhlogoGnosis Core owns:
 
 - the engine-independent domain model: nodes, paths, targets, workloads,
   observations (`domain/`);
@@ -42,12 +42,12 @@ credentials, WebSocket measurement protocols, or production host adapters.
 | `observability` | slog JSON + redaction | `observability.go`, `redact/` |
 | `adapters/generic` | Host-neutral adapter + session | `generic.go`, `session.go` |
 | `adapters/standalone` | Reference direct-path host | `host.go` |
-| `cmd/phlogo-demo` | Runnable demo | `main.go` |
+| `cmd/phlogognosis-demo` | Runnable demo | `main.go` |
 
 ## Dependency direction
 
 ```text
-cmd/phlogo-demo ──► adapters/standalone ──► adapters/generic ──► engine ──► domain
+cmd/phlogognosis-demo ──► adapters/standalone ──► adapters/generic ──► engine ──► domain
        │                    │                      │
        ├──► selection ──────┼──────────────────────┘
        ├──► measurement ────┤
@@ -62,7 +62,7 @@ storage ──► domain
 config ──► security
 ```
 
-`domain` imports no Phlogo package. Core packages never import `adapters/`; the
+`domain` imports no PhlogoGnosis package. Core packages never import `adapters/`; the
 adapters import Core. `cmd/` composes everything.
 
 ## Runtime loop (path-centric)

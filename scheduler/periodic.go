@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // PeriodicSpec describes a repeating measurement task.

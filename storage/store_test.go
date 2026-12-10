@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 func TestStorePersistsAndPrunes(t *testing.T) {

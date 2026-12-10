@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // RunRecord is one matrix measurement result.
@@ -166,7 +166,7 @@ func (s *Store) persistLocked() error {
 		return err
 	}
 	dir := filepath.Dir(s.path)
-	tmp, err := os.CreateTemp(dir, ".phlogo-store-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".phlogognosis-store-*.tmp")
 	if err != nil {
 		return err
 	}

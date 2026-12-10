@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/measurement/defaults"
-	"github.com/takomitkm/Phlogo/measurement/netmacro"
-	"github.com/takomitkm/Phlogo/measurement/scriptmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement/defaults"
+	"github.com/takomitkm/PhlogoGnosis/measurement/netmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro"
 )
 
 type countingMacro struct{ calls atomic.Int32 }

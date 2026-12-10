@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 func TestRedactsSecrets(t *testing.T) {

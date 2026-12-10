@@ -1,4 +1,4 @@
-module github.com/takomitkm/Phlogo
+module github.com/takomitkm/PhlogoGnosis
 
 go 1.26.0
 

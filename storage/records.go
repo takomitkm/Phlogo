@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // PathRecord is the persisted metadata of one path instance. Paths are keyed by

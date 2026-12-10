@@ -1,7 +1,7 @@
-// Package domain is Phlogo's engine-independent domain model: node identity,
+// Package domain is PhlogoGnosis's engine-independent domain model: node identity,
 // catalog snapshots, optimization targets and selection decisions.
 //
-// Phlogo owns these types; engine adapters map their own objects onto them. No
+// PhlogoGnosis owns these types; engine adapters map their own objects onto them. No
 // proxy-engine package is imported here, and credentials never enter this package.
 package domain
 
@@ -65,7 +65,7 @@ func (e Endpoint) String() string {
 	return fmt.Sprintf("%s:%d", e.Host, e.Port)
 }
 
-// NodeID is Phlogo's internal node identity. It is derived from the identity
+// NodeID is PhlogoGnosis's internal node identity. It is derived from the identity
 // fingerprint, so it is stable across engine restarts and node renames.
 type NodeID string
 
@@ -86,7 +86,7 @@ func (id NodeID) String() string { return string(id) }
 type IdentityVersion uint8
 
 const (
-	// IdentityVersion1 is the initial Phlogo identity algorithm.
+	// IdentityVersion1 is the initial PhlogoGnosis identity algorithm.
 	IdentityVersion1 IdentityVersion = 1
 )
 
@@ -101,7 +101,7 @@ func (i Identity) Valid() bool { return i.Hash != "" && i.Version != 0 }
 
 // NodeDescriptor is what an engine adapter supplies for one node. IdentityKey is
 // a stable, non-sensitive engine-computed token (for example a hash over the
-// engine's credential-bearing config); Phlogo never sees the credential itself.
+// engine's credential-bearing config); PhlogoGnosis never sees the credential itself.
 type NodeDescriptor struct {
 	ExternalRef string
 	IdentityKey string

@@ -3,7 +3,7 @@
 > 状态：当前架构
 > 证据基准：working tree 2026-12-11
 
-The domain package (`domain/`) is Phlogo-owned and engine-independent.
+The domain package (`domain/`) is PhlogoGnosis-owned and engine-independent.
 
 ## Node model (unchanged)
 

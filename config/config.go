@@ -1,4 +1,4 @@
-// Package config loads Phlogo Core runtime configuration from a JSON file.
+// Package config loads PhlogoGnosis Core runtime configuration from a JSON file.
 // It intentionally has no dependency on proxy engines or credentials.
 package config
 
@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/takomitkm/Phlogo/security"
+	"github.com/takomitkm/PhlogoGnosis/security"
 )
 
 // Config is the Core runtime configuration.
@@ -111,7 +111,7 @@ type DecisionConfig struct {
 func Default() Config {
 	return Config{
 		Storage: StorageConfig{
-			Path: "data/phlogo-history.json", MaxAgeMinutes: 90 * 24 * 60, MaxRecords: 500000,
+			Path: "data/phlogognosis-history.json", MaxAgeMinutes: 90 * 24 * 60, MaxRecords: 500000,
 			AuxMaxAgeMinutes: 90 * 24 * 60, AuxMaxRecords: 100000,
 		},
 		Scheduler: SchedulerConfig{

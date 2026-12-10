@@ -1,4 +1,4 @@
-// Command phlogo-demo is Phlogo's runnable reference demo. It never fakes
+// Command phlogo-demo is PhlogoGnosis's runnable reference demo. It never fakes
 // measurements: every probe opens a real socket through the selected direct
 // path. The embedded local scenario controls server-side behavior (delay,
 // connection drop) to demonstrate hysteresis, failover and recovery, and states
@@ -23,15 +23,15 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/takomitkm/Phlogo/adapters/generic"
-	"github.com/takomitkm/Phlogo/adapters/standalone"
-	"github.com/takomitkm/Phlogo/config"
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/measurement/defaults"
-	"github.com/takomitkm/Phlogo/security"
-	"github.com/takomitkm/Phlogo/selection"
-	"github.com/takomitkm/Phlogo/storage"
+	"github.com/takomitkm/PhlogoGnosis/adapters/generic"
+	"github.com/takomitkm/PhlogoGnosis/adapters/standalone"
+	"github.com/takomitkm/PhlogoGnosis/config"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement/defaults"
+	"github.com/takomitkm/PhlogoGnosis/security"
+	"github.com/takomitkm/PhlogoGnosis/selection"
+	"github.com/takomitkm/PhlogoGnosis/storage"
 )
 
 // demoFile is the JSON shape accepted by -config.
@@ -74,7 +74,7 @@ func main() {
 		return
 	}
 	if *configPath == "" {
-		fmt.Fprintln(os.Stderr, "usage: phlogo-demo -local | -config examples/config/public-demo.json")
+		fmt.Fprintln(os.Stderr, "usage: phlogognosis-demo -local | -config examples/config/public-demo.json")
 		flag.PrintDefaults()
 		os.Exit(2)
 	}
@@ -264,7 +264,7 @@ func runScenario(ctx context.Context, s scenario, phaseLabels map[int]string) er
 		if s.fromConfig && s.core.Storage.Path != "" {
 			dataPath = s.core.Storage.Path
 		} else {
-			dataPath = filepath.Join(os.TempDir(), "phlogo-demo-history.json")
+			dataPath = filepath.Join(os.TempDir(), "phlogognosis-demo-history.json")
 		}
 	}
 	store, err := storage.Open(dataPath, s.core.Storage.MaxAge(), s.core.Storage.MaxRecords)

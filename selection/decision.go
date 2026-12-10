@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/scoring"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/scoring"
 )
 
 // Metric names used by the decision contract. Adapters map measurement matrix

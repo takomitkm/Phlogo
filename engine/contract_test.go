@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
 )
 
 // fakeEngine is a TEST-ONLY implementation. It is not a Mihomo/Xray/sing-box adapter.

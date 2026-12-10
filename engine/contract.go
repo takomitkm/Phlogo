@@ -1,4 +1,4 @@
-// Package engine defines Phlogo's engine接入契约. Interfaces are deliberately
+// Package engine defines PhlogoGnosis's engine接入契约. Interfaces are deliberately
 // small and capability-based. Adapters (future, outside Core) implement them;
 // Core never imports any proxy engine package.
 package engine
@@ -9,7 +9,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // ErrCapabilityUnsupported is returned by adapters for capabilities they do not
@@ -88,8 +88,8 @@ type ConfigRevision interface {
 	ConfigRevision(ctx context.Context) (string, error)
 }
 
-// OptimizationTarget is a generic target that Phlogo may optimize. Its meaning is
-// defined by Phlogo, not by a specific engine's group type.
+// OptimizationTarget is a generic target that PhlogoGnosis may optimize. Its meaning is
+// defined by PhlogoGnosis, not by a specific engine's group type.
 type OptimizationTarget = domain.OptimizationTarget
 
 // TargetProvider lists generic optimization targets owned by the engine.
@@ -97,14 +97,14 @@ type TargetProvider interface {
 	Targets(ctx context.Context) ([]domain.OptimizationTarget, error)
 }
 
-// OptimizationSink exposes current selection and accepts Phlogo decisions.
+// OptimizationSink exposes current selection and accepts PhlogoGnosis decisions.
 // An adapter that cannot set selection must not implement this interface.
 type OptimizationSink interface {
 	Current(ctx context.Context, targetID string) (domain.NodeID, error)
 	Apply(ctx context.Context, decision SelectionDecision) error
 }
 
-// SelectionDecision is Phlogo's final decision for one target. It is bound to a
+// SelectionDecision is PhlogoGnosis's final decision for one target. It is bound to a
 // catalog generation so stale decisions can be rejected by adapters.
 type SelectionDecision struct {
 	TargetID          string
@@ -114,7 +114,7 @@ type SelectionDecision struct {
 	DecidedAt         int64 // UnixNano
 }
 
-// PathSelectionDecision is Phlogo's recommendation for a path target.
+// PathSelectionDecision is PhlogoGnosis's recommendation for a path target.
 type PathSelectionDecision struct {
 	TargetID    string
 	Workload    domain.Workload

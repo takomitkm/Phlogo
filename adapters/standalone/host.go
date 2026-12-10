@@ -1,4 +1,4 @@
-// Package standalone is Phlogo's reference host. It builds real, direct network
+// Package standalone is PhlogoGnosis's reference host. It builds real, direct network
 // paths (optionally bound to a local address or an IP family) and implements the
 // generic adapter's host contract. It never claims to validate proxy-tunnel
 // end-to-end quality: every path it creates is a direct path.
@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
 )
 
 // Config is a standalone host configuration.

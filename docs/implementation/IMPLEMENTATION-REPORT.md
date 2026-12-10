@@ -19,13 +19,13 @@
 
 **已完整实现并验证** for the library and adapters described here.
 
-Phlogo is an embedded Go library. `domain` owns nodes/paths/observations;
+PhlogoGnosis is an embedded Go library. `domain` owns nodes/paths/observations;
 `engine` is the optional host contract; `measurement` executes Matrix/Macro;
 `scheduler` schedules with budgets; `storage` persists locally; `scoring` keeps
 `ewma-v1` plus metric summaries; `selection` implements workload policies and the
 decision engine; `security` guards targets; `config` and `observability` support
 the runtime; `adapters/generic` and `adapters/standalone` are the boundary;
-`cmd/phlogo-demo` is the runnable demo. See `docs/architecture/README.md`.
+`cmd/phlogognosis-demo` is the runnable demo. See `docs/architecture/README.md`.
 
 Dependency direction is enforced: Core packages do not import `adapters/`
 (`CORE_CLEAN`, see §15).
@@ -168,9 +168,9 @@ bound 127.0.0.2 traffic) and path removal/invalidation.
 **已完整实现并验证**.
 
 ```bash
-go run ./cmd/phlogo-demo -local
-go run ./cmd/phlogo-demo -config examples/config/local-demo.json
-go run ./cmd/phlogo-demo -config examples/config/public-demo.json
+go run ./cmd/phlogognosis-demo -local
+go run ./cmd/phlogognosis-demo -config examples/config/local-demo.json
+go run ./cmd/phlogognosis-demo -config examples/config/public-demo.json
 ```
 
 The embedded local scenario uses real sockets, server-side delays and a
@@ -185,7 +185,7 @@ Added: `domain/path.go`, `domain/observation.go`, `domain/workload.go`,
 `security/`, `measurement/budget.go`, `measurement/netmacro/stun.go`,
 `selection/policy.go`, `selection/decision.go`, `storage/records.go`,
 `scheduler/periodic.go`, `adapters/generic/`, `adapters/standalone/`,
-`cmd/phlogo-demo/`, `examples/`. Modified: engine contract, measurement
+`cmd/phlogognosis-demo/`, `examples/`. Modified: engine contract, measurement
 registry/executor/netmacro/defaults/scriptmacro, scheduler, storage, config,
 observability redaction, README, CI, architecture docs. Removed: nothing this
 round; historical docs and `_evidence/` preserved.
@@ -196,14 +196,16 @@ round; historical docs and `_evidence/` preserved.
 
 ```text
 go list -m all:
-github.com/takomitkm/Phlogo
+github.com/takomitkm/PhlogoGnosis
 github.com/google/uuid v1.6.0
 
 go list -deps <core packages> | grep adapters  →  (empty)  CORE_CLEAN
 ```
 
-`go.mod` module path remains `github.com/takomitkm/Phlogo`; the repository itself is
-named `PhlogoGnosis`. This intentional mismatch avoids a repo-wide import rewrite.
+`go.mod` module path is `github.com/takomitkm/PhlogoGnosis`, matching the repository
+name. Every import, the demo command directory (`cmd/phlogognosis-demo`), the logo
+asset and active documentation were renamed in the 2026-12-11 rename commit; the
+previous mismatch (`github.com/takomitkm/Phlogo`) no longer exists.
 
 ## 16. Licensing and code source
 
@@ -271,7 +273,9 @@ battery measurement was performed.
   substitute.
 - No Mihomo/Xray/sing-box adapters, no daemon, no multi-hop orchestration, no
   connection migration/MPTCP, no Pareto/ML selection, no PQC/WASM.
-- `go.mod` module path still contains `Phlogo` while the repo is `PhlogoGnosis`.
+- Historical audit and research documents under `docs/refactor/`,
+  `docs/golang-port/`, `docs/archive/` and `docs/research/` keep the old name
+  `Phlogo`; they are records of the pre-rename project, not current naming.
 
 ## 21. Future host integration
 
@@ -286,7 +290,7 @@ minimal future daemon HTTP surface is sketched in
 
 | # | Result | Evidence |
 |---|---|---|
-| A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosis.git |
+| A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosisGnosis.git |
 | A-02 archive unchanged | Pass | archive = `24dcf50`, not touched |
 | A-03 changes only on main | Pass | all work on `main` |
 | A-04 no force push | Pass | single fast-forward docs push (`a3f7b8f..f183754`) |
@@ -325,7 +329,8 @@ minimal future daemon HTTP surface is sketched in
 
 | ID | Plan item | Actual | Action | Status |
 |---|---|---|---|---|
-| D-001 | §1.4 C1 | Repo is `PhlogoGnosis`; module path still `github.com/takomitkm/Phlogo` | Docs use repo name; imports unchanged | RESOLVED |
+| D-001 | §1.4 C1 | Repository and module path now both `PhlogoGnosis` (renamed 2026-12-11 on user request) | Module path, imports, command dir, asset and active docs renamed | RESOLVED |
+| D-009 | Naming follow-up | User requested every current name use `PhlogoGnosis` | Renamed module path and imports, `cmd/phlogognosis-demo`, logo asset, active docs; historical records keep the old name with a note | RESOLVED |
 | D-002 | §6.0.1 | `archive` exists and `main` descends from it | Skipped freeze re-run; recorded SHAs | RESOLVED |
 | D-003 | §1.4 | `docs/research/` absent; user supplied zip | Uploaded 11 notes + plan to `docs/refactor/` | RESOLVED |
 | D-004 | §6.0.1 | Push 403 with `GITHUB_TOKEN`; clone resets | `env -u GITHUB_TOKEN`, HTTP/1.1, retries | RESOLVED |

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/scoring"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/scoring"
 )
 
 func testPath(t *testing.T, host, entryName string) domain.PathInstance {

@@ -15,7 +15,7 @@ sing-box, Xray or Mihomo.
 | Go | `go1.26.8 linux/amd64` | `go version` / benchmark header |
 | CPU | `AMD Ryzen 7 8845HS w/ Radeon 780M Graphics` | benchmark header (`cpu:`) |
 | Logical CPUs | 16 | `nproc`; benchmark suffix `-16` |
-| Module | `github.com/takomitkm/Phlogo` | `go.mod` |
+| Module | `github.com/takomitkm/PhlogoGnosis` | `go.mod` |
 | Direct dependency | `github.com/google/uuid v1.6.0` | `go.mod` |
 
 ## 2. Benchmark inventory
@@ -41,42 +41,42 @@ Raw output:
 
 ```text
 PASS
-ok  	github.com/takomitkm/Phlogo/adapters/generic	0.010s
+ok  	github.com/takomitkm/PhlogoGnosis/adapters/generic	0.010s
 PASS
-ok  	github.com/takomitkm/Phlogo/adapters/standalone	0.011s
-?   	github.com/takomitkm/Phlogo/cmd/phlogo-demo	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/adapters/standalone	0.011s
+?   	github.com/takomitkm/PhlogoGnosis/cmd/phlogognosis-demo	[no test files]
 PASS
-ok  	github.com/takomitkm/Phlogo/config	0.007s
+ok  	github.com/takomitkm/PhlogoGnosis/config	0.007s
 PASS
-ok  	github.com/takomitkm/Phlogo/domain	0.008s
+ok  	github.com/takomitkm/PhlogoGnosis/domain	0.008s
 PASS
-ok  	github.com/takomitkm/Phlogo/engine	0.007s
-?   	github.com/takomitkm/Phlogo/examples/integrations	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/engine	0.007s
+?   	github.com/takomitkm/PhlogoGnosis/examples/integrations	[no test files]
 PASS
-ok  	github.com/takomitkm/Phlogo/measurement	0.007s
-?   	github.com/takomitkm/Phlogo/measurement/defaults	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/measurement	0.007s
+?   	github.com/takomitkm/PhlogoGnosis/measurement/defaults	[no test files]
 PASS
-ok  	github.com/takomitkm/Phlogo/measurement/netmacro	0.010s
+ok  	github.com/takomitkm/PhlogoGnosis/measurement/netmacro	0.010s
 PASS
-ok  	github.com/takomitkm/Phlogo/measurement/scriptmacro	0.008s
-?   	github.com/takomitkm/Phlogo/observability	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro	0.008s
+?   	github.com/takomitkm/PhlogoGnosis/observability	[no test files]
 PASS
-ok  	github.com/takomitkm/Phlogo/observability/redact	0.008s
+ok  	github.com/takomitkm/PhlogoGnosis/observability/redact	0.008s
 PASS
-ok  	github.com/takomitkm/Phlogo/scheduler	0.007s
+ok  	github.com/takomitkm/PhlogoGnosis/scheduler	0.007s
 goos: linux
 goarch: amd64
-pkg: github.com/takomitkm/Phlogo/scoring
+pkg: github.com/takomitkm/PhlogoGnosis/scoring
 cpu: AMD Ryzen 7 8845HS w/ Radeon 780M Graphics
 BenchmarkComputeMulti-16    	 1917795	       719.3 ns/op	     192 B/op	       2 allocs/op
 PASS
-ok  	github.com/takomitkm/Phlogo/scoring	2.023s
+ok  	github.com/takomitkm/PhlogoGnosis/scoring	2.023s
 PASS
-ok  	github.com/takomitkm/Phlogo/security	0.014s
+ok  	github.com/takomitkm/PhlogoGnosis/security	0.014s
 PASS
-ok  	github.com/takomitkm/Phlogo/selection	0.014s
+ok  	github.com/takomitkm/PhlogoGnosis/selection	0.014s
 PASS
-ok  	github.com/takomitkm/Phlogo/storage	0.016s
+ok  	github.com/takomitkm/PhlogoGnosis/storage	0.016s
 ```
 
 Interpretation:
@@ -102,28 +102,28 @@ go test -count=1 ./...
 ```
 
 ```text
-ok  	github.com/takomitkm/Phlogo/adapters/generic	0.296s
-ok  	github.com/takomitkm/Phlogo/adapters/standalone	0.458s
-?   	github.com/takomitkm/Phlogo/cmd/phlogo-demo	[no test files]
-ok  	github.com/takomitkm/Phlogo/config	0.010s
-ok  	github.com/takomitkm/Phlogo/domain	0.012s
-ok  	github.com/takomitkm/Phlogo/engine	0.011s
-?   	github.com/takomitkm/Phlogo/examples/integrations	[no test files]
-ok  	github.com/takomitkm/Phlogo/measurement	0.334s
-?   	github.com/takomitkm/Phlogo/measurement/defaults	[no test files]
-ok  	github.com/takomitkm/Phlogo/measurement/netmacro	0.561s
-ok  	github.com/takomitkm/Phlogo/measurement/scriptmacro	0.012s
-?   	github.com/takomitkm/Phlogo/observability	[no test files]
-ok  	github.com/takomitkm/Phlogo/observability/redact	0.015s
-ok  	github.com/takomitkm/Phlogo/scheduler	0.434s
-ok  	github.com/takomitkm/Phlogo/scoring	0.011s
-ok  	github.com/takomitkm/Phlogo/security	0.196s
-ok  	github.com/takomitkm/Phlogo/selection	0.014s
-ok  	github.com/takomitkm/Phlogo/storage	0.015s
+ok  	github.com/takomitkm/PhlogoGnosis/adapters/generic	0.296s
+ok  	github.com/takomitkm/PhlogoGnosis/adapters/standalone	0.458s
+?   	github.com/takomitkm/PhlogoGnosis/cmd/phlogognosis-demo	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/config	0.010s
+ok  	github.com/takomitkm/PhlogoGnosis/domain	0.012s
+ok  	github.com/takomitkm/PhlogoGnosis/engine	0.011s
+?   	github.com/takomitkm/PhlogoGnosis/examples/integrations	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/measurement	0.334s
+?   	github.com/takomitkm/PhlogoGnosis/measurement/defaults	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/measurement/netmacro	0.561s
+ok  	github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro	0.012s
+?   	github.com/takomitkm/PhlogoGnosis/observability	[no test files]
+ok  	github.com/takomitkm/PhlogoGnosis/observability/redact	0.015s
+ok  	github.com/takomitkm/PhlogoGnosis/scheduler	0.434s
+ok  	github.com/takomitkm/PhlogoGnosis/scoring	0.011s
+ok  	github.com/takomitkm/PhlogoGnosis/security	0.196s
+ok  	github.com/takomitkm/PhlogoGnosis/selection	0.014s
+ok  	github.com/takomitkm/PhlogoGnosis/storage	0.015s
 ```
 
 Summary: **18 packages**, **14 `ok`**, **4 `[no test files]`**
-(`cmd/phlogo-demo`, `examples/integrations`, `measurement/defaults`,
+(`cmd/phlogognosis-demo`, `examples/integrations`, `measurement/defaults`,
 `observability`). No failures.
 
 Race run:
@@ -149,7 +149,7 @@ go vet ./...   # success, no output
 no fabricated numbers are provided. The following would be required for a fair
 comparison:
 
-1. **Same data-plane scope.** Phlogo Core in this repository does not forward
+1. **Same data-plane scope.** PhlogoGnosis Core in this repository does not forward
    user traffic; it measures and recommends paths. sing-box/Xray/Mihomo include
    full proxy runtimes. A fair comparison must separate Core measurement/scheduling
    overhead from proxy forwarding, or compare equivalent end-to-end workloads.

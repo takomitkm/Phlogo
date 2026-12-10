@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/measurement/scriptmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro"
 )
 
 func run(t *testing.T, params map[string]any) measurement.MacroOutput {

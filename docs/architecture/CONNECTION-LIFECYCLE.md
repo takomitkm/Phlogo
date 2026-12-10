@@ -3,7 +3,7 @@
 > 状态：当前架构
 > 证据基准：working tree 2026-12-11
 
-Phlogo recommends paths. It does not own sockets, terminate connections, migrate
+PhlogoGnosis recommends paths. It does not own sockets, terminate connections, migrate
 flows or change system routes. The host decides how a recommendation affects new
 and existing traffic.
 

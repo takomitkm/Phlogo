@@ -70,7 +70,7 @@ objects. `SessionOptions` carries `TargetID` (default `default`), an optional
 | `Apply(ctx, rec)` | Calls the host `SelectionApplier` if present; optionally persists feedback. |
 | `Refresh(ctx)` | Refreshes the catalog and persists added/changed paths and removed-path invalidations. |
 | `Series(pathID)` | Returns a copy of one path's observation series. |
-| `ResetSeries()` | Drops the in-memory observation window. It is intended for controlled demos; the current `cmd/phlogo-demo` does not call it and relies on observation age. |
+| `ResetSeries()` | Drops the in-memory observation window. It is intended for controlled demos; the current `cmd/phlogognosis-demo` does not call it and relies on observation age. |
 | `DecisionMetric(matrixID)` | Maps a matrix ID to the decision metric name; returns false for unmapped matrices. |
 
 ## Lifecycle

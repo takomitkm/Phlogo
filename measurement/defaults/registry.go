@@ -4,9 +4,9 @@ package defaults
 import (
 	"context"
 
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/measurement/netmacro"
-	"github.com/takomitkm/Phlogo/measurement/scriptmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement/netmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro"
 )
 
 // New builds the default registry. geoLookup may be nil; the GeoIP macro then

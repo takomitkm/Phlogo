@@ -5,7 +5,7 @@
 
 ## Design targets
 
-Phlogo targets low-resource, embedded use: idle CPU near zero when probing is
+PhlogoGnosis targets low-resource, embedded use: idle CPU near zero when probing is
 suspended, bounded active CPU/memory, bounded probe traffic, and no background
 work that the host did not ask for.
 
@@ -48,7 +48,7 @@ Test suite: all 18 packages pass in under ~1 s except scheduler and adapter
 packages (0.2–0.4 s each); `go test -race ./...` passes in ~1.5 s per package.
 These are functional runs, not a load test.
 
-Demo resource behavior: `go run ./cmd/phlogo-demo -local` performs 2 paths × N
+Demo resource behavior: `go run ./cmd/phlogognosis-demo -local` performs 2 paths × N
 cycles × 2 repeats of real loopback HTTP requests; the 20-cycle run produced 80
 recorded dials and completed in a few seconds. No fixed sleeps are used as
 measurements; server-side delays are controlled by the demo server.

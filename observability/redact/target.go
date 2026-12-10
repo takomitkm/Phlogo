@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // RedactHost hashes a host name so logs can correlate targets without recording

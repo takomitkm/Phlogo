@@ -5,7 +5,7 @@
 
 ## Project
 
-Phlogo is licensed under **AGPL-3.0** (see `LICENSE`).
+PhlogoGnosis is licensed under **AGPL-3.0** (see `LICENSE`).
 
 ## Third-party dependencies
 

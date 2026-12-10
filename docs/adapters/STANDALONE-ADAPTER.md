@@ -3,7 +3,7 @@
 > 状态：当前实现
 > 证据基准：working tree 2026-12-11
 
-`adapters/standalone` is Phlogo's reference host. It builds real, direct network
+`adapters/standalone` is PhlogoGnosis's reference host. It builds real, direct network
 paths, optionally bound to a local source address or a specific IP family, and
 implements the `generic.Host` contract. It also implements
 `generic.SelectionApplier`, but only records the selection.
@@ -78,7 +78,7 @@ Two identity caveats matter in practice:
 ### Demo file wrapper
 
 The demo JSON files wrap the host config in a scenario object
-(`cmd/phlogo-demo/main.go`, type `demoFile`):
+(`cmd/phlogognosis-demo/main.go`, type `demoFile`):
 
 | JSON field | Type | Default | Meaning |
 |---|---|---|---|
@@ -99,7 +99,7 @@ The `core` block is the full `config.Config` schema (see `config/config.go`).
 This section lists the fields that affect the adapter demo; fields not listed
 are still parsed and validated but do not change the demo loop.
 
-| Core field | Effect in `cmd/phlogo-demo` |
+| Core field | Effect in `cmd/phlogognosis-demo` |
 |---|---|
 | `storage.path` | Required by `config.Config.Validate`. **Not** used to choose the demo store file; the store path comes from `-data` or the temp default. |
 | `storage.max_age_minutes`, `storage.max_records`, `storage.aux_max_age_minutes`, `storage.aux_max_records` | Applied to the JSON store retention. |
@@ -178,7 +178,7 @@ how to enforce a recommendation.
 
 ## Embedded local demo
 
-`go run ./cmd/phlogo-demo -local` starts an `httptest` server on loopback and
+`go run ./cmd/phlogognosis-demo -local` starts an `httptest` server on loopback and
 builds two real direct paths to it:
 
 | Path | Entry | Source bind |
@@ -278,7 +278,7 @@ embedded server:
 
 ```bash
 python -m http.server 8080
-go run ./cmd/phlogo-demo -config examples/config/local-demo.json
+go run ./cmd/phlogognosis-demo -config examples/config/local-demo.json
 ```
 
 It uses 8 cycles, a 1000 ms interval, 2 repeats, loopback security enabled, and
@@ -291,7 +291,7 @@ measurements fail and no healthy recommendation is produced.
 ### `examples/config/public-demo.json`
 
 ```bash
-go run ./cmd/phlogo-demo -config examples/config/public-demo.json
+go run ./cmd/phlogognosis-demo -config examples/config/public-demo.json
 ```
 
 This configuration probes `https://www.gstatic.com/generate_204` over two direct
@@ -338,7 +338,7 @@ Runtime errors print `demo: <error>` and exit with status 1.
 - `-data <path>` selects the history file for both modes.
 - Without `-data`, `-config` mode uses the config's `core.storage.path`; the
   embedded `-local` mode uses
-  `filepath.Join(os.TempDir(), "phlogo-demo-history.json")` so it does not write
+  `filepath.Join(os.TempDir(), "phlogognosis-demo-history.json")` so it does not write
   into the repository.
 - The chosen path is printed as the first line: `history: <path>`.
 - The store is a JSON file opened with the retention limits from

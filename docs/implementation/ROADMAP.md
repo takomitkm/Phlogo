@@ -94,7 +94,7 @@ Implemented and covered by `selection/decision_test.go`:
 - **`adapters/standalone`**: reference host that builds real direct paths,
   optionally bound to a local IP and `tcp`/`tcp4`/`tcp6` family, with a dial audit
   trail and recorded selection. It never claims proxy-tunnel validation.
-- **`cmd/phlogo-demo`**: runnable demo (`-local` embedded loopback scenario and
+- **`cmd/phlogognosis-demo`**: runnable demo (`-local` embedded loopback scenario and
   `-config` example files); every probe opens a real socket through the selected
   direct path, with server-side delay/drop phases.
 - **Scheduler** (`scheduler/scheduler.go`, `scheduler/periodic.go`): heavy/light
@@ -120,7 +120,7 @@ Implemented and covered by `selection/decision_test.go`:
 The following was executed in WSL2 on 2026-12-11:
 
 ```text
-go run ./cmd/phlogo-demo -local -cycles 20 -interval 350ms
+go run ./cmd/phlogognosis-demo -local -cycles 20 -interval 350ms
 ```
 
 Observed output (abridged; full run is reproducible with the command):
@@ -201,7 +201,7 @@ Contract requirements for that future daemon:
 | Decision pipeline | `selection/policy.go`, `selection/decision.go`, `selection/decision_test.go` |
 | Host contract | `engine/contract.go`, `engine/contract_test.go` |
 | Adapters | `adapters/generic/generic.go`, `adapters/generic/session.go`, `adapters/standalone/host.go` |
-| Demo | `cmd/phlogo-demo/main.go`, `examples/config/*.json`, `examples/integrations/generic_host.go` |
+| Demo | `cmd/phlogognosis-demo/main.go`, `examples/config/*.json`, `examples/integrations/generic_host.go` |
 | Scheduler | `scheduler/scheduler.go`, `scheduler/periodic.go` |
 | Security/budget | `security/guard.go`, `measurement/budget.go` |
 | Storage | `storage/store.go`, `storage/records.go` |

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/takomitkm/Phlogo/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
 )
 
 const (

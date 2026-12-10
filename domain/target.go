@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// OptimizationTarget is a Phlogo-owned, engine-independent target. It names a
+// OptimizationTarget is a PhlogoGnosis-owned, engine-independent target. It names a
 // candidate set and a strategy; adapters map it to their own group semantics.
 type OptimizationTarget struct {
 	ID         string

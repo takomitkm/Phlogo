@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
+	"github.com/takomitkm/PhlogoGnosis/domain"
 )
 
 // Direction is the ranking direction of a metric.

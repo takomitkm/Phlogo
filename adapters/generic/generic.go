@@ -1,4 +1,4 @@
-// Package generic is Phlogo's host-neutral adapter. A host supplies a path
+// Package generic is PhlogoGnosis's host-neutral adapter. A host supplies a path
 // catalog, per-path dialers and an optional selection applier; the adapter maps
 // that surface onto the Core engine contract. It never imports a proxy engine and
 // never falls back to local direct dialing when a path dial fails.
@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
 )
 
 // ErrUnknownPath is returned for a path ID that is not in the current catalog.

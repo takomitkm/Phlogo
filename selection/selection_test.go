@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/scoring"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/scoring"
 )
 
 func mkNode(t *testing.T, name string) domain.Node {

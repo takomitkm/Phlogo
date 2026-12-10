@@ -10,7 +10,7 @@ This repository ships two adapters and no host-specific ones:
 | Directory | Purpose |
 |---|---|
 | `generic/` | Host-neutral adapter: a host supplies a path catalog, per-path dialers and an optional selection applier. |
-| `standalone/` | Reference host with real direct paths (local-address and IP-family variants). Used by `cmd/phlogo-demo`. |
+| `standalone/` | Reference host with real direct paths (local-address and IP-family variants). Used by `cmd/phlogognosis-demo`. |
 
 There is intentionally **no** `mihomo/`, `xray/` or `sing-box/` directory. Those
 hosts are out of scope for this version; creating empty shells would imply

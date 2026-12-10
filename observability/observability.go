@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/takomitkm/Phlogo/observability/redact"
+	"github.com/takomitkm/PhlogoGnosis/observability/redact"
 )
 
 // Init initializes the global JSON logger with secret-field detection.

@@ -3,11 +3,11 @@
 > 状态：当前架构
 > 证据基准：working tree 2026-12-11（HEAD `f183754` + 未提交改造）
 
-Phlogo is an **engine-independent network path measurement and optimization
+PhlogoGnosis is an **engine-independent network path measurement and optimization
 backend**. It answers "which path should be used for this workload and target,
 and why" and never carries user traffic itself.
 
-## What Phlogo does
+## What PhlogoGnosis does
 
 - Owns the domain model: paths, hops, targets, workloads, observations and
   decisions (`domain/path.go`, `domain/observation.go`).
@@ -21,7 +21,7 @@ and why" and never carries user traffic itself.
 - Exposes a small host contract; adapters map host objects onto it
   (`engine/contract.go`, `adapters/`).
 
-## What Phlogo does not do
+## What PhlogoGnosis does not do
 
 - **No data plane.** It does not forward, encrypt, tunnel or terminate user
   traffic. It does not implement proxy protocols.

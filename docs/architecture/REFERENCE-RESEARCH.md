@@ -24,7 +24,7 @@ MiaoSpeed is a **measurement-semantics reference only**; no MiaoSpeed code or
 WebSocket protocol is linked. The historical P0-02 research is archived at
 `docs/archive/rebuild-legacy/01-p0-upstream-verification/p0-02-miaospeed.md`.
 
-| MiaoSpeed idea | Phlogo implementation | Status |
+| MiaoSpeed idea | PhlogoGnosis implementation | Status |
 |---|---|---|
 | `TEST_PING_RTT/CONN/MAX/TOTAL/SD` | `http_stream` real request + dial timing | Implemented |
 | `TEST_HTTP_CODE` | HTTP status | Implemented |

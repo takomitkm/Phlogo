@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/scheduler"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/scheduler"
 )
 
 type pathEngine struct {

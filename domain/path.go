@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// PathID is Phlogo's internal, opaque path identity. It is derived from the
+// PathID is PhlogoGnosis's internal, opaque path identity. It is derived from the
 // structural fingerprint (entry interface + path elements + transport + target
 // scope + constraints) and is therefore stable across renames and host restarts.
 type PathID string
@@ -481,7 +481,7 @@ func PathIDFromFingerprint(fingerprint string) (PathID, error) {
 	if _, err := hex.DecodeString(fingerprint); err != nil {
 		return "", fmt.Errorf("domain: invalid path fingerprint %q: %w", fingerprint, err)
 	}
-	return PathID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("phlogo-path:"+fingerprint)).String()), nil
+	return PathID(uuid.NewSHA1(uuid.NameSpaceOID, []byte("phlogognosis-path:"+fingerprint)).String()), nil
 }
 
 // ValidationState is the lifecycle state of a path's validity. It is separate

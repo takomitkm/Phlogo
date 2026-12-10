@@ -12,11 +12,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/security"
-	"github.com/takomitkm/Phlogo/storage"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/security"
+	"github.com/takomitkm/PhlogoGnosis/storage"
 )
 
 // CostClass separates cheap latency probes from heavy throughput probes. Heavy

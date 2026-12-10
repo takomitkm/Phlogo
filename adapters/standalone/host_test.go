@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/adapters/generic"
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/measurement/defaults"
-	"github.com/takomitkm/Phlogo/selection"
+	"github.com/takomitkm/PhlogoGnosis/adapters/generic"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement/defaults"
+	"github.com/takomitkm/PhlogoGnosis/selection"
 )
 
 func TestStandaloneDirectPathsAndRecommendation(t *testing.T) {

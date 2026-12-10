@@ -6,7 +6,7 @@
 This document covers the additive path/decision layer relative to the
 node-era Core: storage compatibility, API compatibility, retention changes,
 rollback behavior and verification. It does not describe a database migration;
-Phlogo Core has no external database.
+PhlogoGnosis Core has no external database.
 
 ## 1. Storage compatibility
 
@@ -142,7 +142,7 @@ Rolling the code back is read-safe, but not write-transparent:
 - The old `Save` required a non-empty `NodeID`; a path-only run record would be
   rejected by the old writer (`storage: node and matrix are required`). This
   affects new writes, not reads.
-- The new `cmd/phlogo-demo` and `examples/` are new in this working tree; an old
+- The new `cmd/phlogognosis-demo` and `examples/` are new in this working tree; an old
   tree has no demo binary to roll back to. Rolling back the library does not
   preserve the demo.
 - Config files: the old loader also ignores unknown JSON keys and applies its own
@@ -176,7 +176,7 @@ go test -count=1 ./...
 go test -race -count=1 ./...
 go test -run '^$' -bench . -benchmem ./...
 go test -run '^$' -fuzz=FuzzComputeIdentity -fuzztime=3s ./domain
-go run ./cmd/phlogo-demo -local -cycles 20 -interval 350ms
+go run ./cmd/phlogognosis-demo -local -cycles 20 -interval 350ms
 ```
 
 Observed on 2026-12-11 in the working tree:
@@ -185,7 +185,7 @@ Observed on 2026-12-11 in the working tree:
 - `go vet ./...` — no output, success.
 - `go build ./...` — success.
 - `go test -count=1 ./...` — 18 packages total; 14 `ok`; 4 `[no test files]`
-  (`cmd/phlogo-demo`, `examples/integrations`, `measurement/defaults`,
+  (`cmd/phlogognosis-demo`, `examples/integrations`, `measurement/defaults`,
   `observability`).
 - `go test -race -count=1 ./...` — all test-bearing packages `ok`, no race
   failure.

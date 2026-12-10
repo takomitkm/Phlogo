@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/takomitkm/Phlogo/domain"
-	"github.com/takomitkm/Phlogo/engine"
-	"github.com/takomitkm/Phlogo/measurement"
-	"github.com/takomitkm/Phlogo/security"
-	"github.com/takomitkm/Phlogo/selection"
-	"github.com/takomitkm/Phlogo/storage"
+	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
+	"github.com/takomitkm/PhlogoGnosis/security"
+	"github.com/takomitkm/PhlogoGnosis/selection"
+	"github.com/takomitkm/PhlogoGnosis/storage"
 )
 
 // SessionOptions configures a measurement/decision session.
@@ -347,7 +347,7 @@ func numeric(v any) (float64, bool) {
 	return 0, false
 }
 
-// DecisionMetric maps a Phlogo matrix ID onto the decision-contract metric name.
+// DecisionMetric maps a PhlogoGnosis matrix ID onto the decision-contract metric name.
 func DecisionMetric(matrixID string) (string, bool) {
 	switch matrixID {
 	case "TEST_PING_P50_RTT":

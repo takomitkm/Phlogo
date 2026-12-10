@@ -9,7 +9,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/takomitkm/Phlogo/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
 )
 
 // STUN message constants (RFC 8489 / RFC 5780).

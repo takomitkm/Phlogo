@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/takomitkm/Phlogo/measurement"
+	"github.com/takomitkm/PhlogoGnosis/measurement"
 )
 
 // testSTUNServer replies to binding requests. changeIP/changePort requests are

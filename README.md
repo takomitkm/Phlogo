@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="assets/phlogo.png" alt="Phlogo" width="480">
+  <img src="assets/phlogognosis.png" alt="PhlogoGnosis" width="480">
 </p>
 
-# Phlogo
+# PhlogoGnosis
 
 > **Universal Network Path Measurement and Optimization Backend**
 >
-> Phlogo is an engine-independent core for network path measurement, scoring and
-> path selection. A host supplies candidate paths and path-aware dialers; Phlogo
+> PhlogoGnosis is an engine-independent core for network path measurement, scoring and
+> path selection. A host supplies candidate paths and path-aware dialers; PhlogoGnosis
 > measures through them, decides explainably, and returns an ordered set with
-> weights and reasons. Phlogo never carries user traffic.
+> weights and reasons. PhlogoGnosis never carries user traffic.
 
 ## What is implemented
 
@@ -34,7 +34,7 @@
   (`selection/`). The audited `ewma-v1` profile remains frozen and is not a
   real-time ranking key.
 - **Adapters** — `adapters/generic` (host-neutral) and `adapters/standalone`
-  (reference direct-path host); `cmd/phlogo-demo` is runnable.
+  (reference direct-path host); `cmd/phlogognosis-demo` is runnable.
 
 ## Quick start
 
@@ -48,14 +48,14 @@ go test -race ./...
 
 # Embedded loopback demo: real sockets, server-side delay/drop phases,
 # shows initial selection, confirmed switch, failover and recovery.
-go run ./cmd/phlogo-demo -local
+go run ./cmd/phlogognosis-demo -local
 
 # Config-driven demo against a local HTTP server
 python -m http.server 8080 &
-go run ./cmd/phlogo-demo -config examples/config/local-demo.json
+go run ./cmd/phlogognosis-demo -config examples/config/local-demo.json
 
 # Public-network demo (direct paths only)
-go run ./cmd/phlogo-demo -config examples/config/public-demo.json
+go run ./cmd/phlogognosis-demo -config examples/config/public-demo.json
 ```
 
 The demo validates **direct paths only**. It does not claim proxy-tunnel
@@ -94,7 +94,7 @@ and the adapter docs in [`docs/adapters/`](docs/adapters/README.md).
 - [Adapter development](docs/adapters/ADAPTER-DEVELOPMENT.md)
 - [Implementation report](docs/implementation/IMPLEMENTATION-REPORT.md)
 - [Third-party inventory](docs/THIRD_PARTY.md)
-- Historical records: [Rust trim](docs/refactor/) · [Rust→Go port](docs/golang-port/) · [Legacy product](docs/archive/) · [Research notes](docs/research/)
+- Historical records: [Rust trim](docs/refactor/) · [Rust→Go port](docs/golang-port/) · [Legacy product](docs/archive/) · [Research notes](docs/research/). These records predate the rename and refer to the project as `Phlogo`.
 
 ## License
 

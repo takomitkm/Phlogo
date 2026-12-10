@@ -3,7 +3,7 @@
 > 状态：当前实现
 > 证据基准：working tree 2026-12-11
 
-This guide is for building a new host adapter on top of Phlogo Core. The
+This guide is for building a new host adapter on top of PhlogoGnosis Core. The
 recommended path is to implement `generic.Host` and let `adapters/generic` do
 the Core-facing translation. A host that needs a different contract shape can
 implement the engine interfaces directly, but it must preserve the same
