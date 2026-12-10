@@ -323,6 +323,25 @@ v1.14.8) measured six paths. Direct egress `183.11.219.30`; proxy exits
 which would require a separate full Xray config assembly; the static SOCKS host
 needed for any per-node core is implemented.
 
+## 23. Production selection replacement (Mihomo / sing-box)
+
+**已完整实现并验证** for Mihomo and sing-box on the school machine
+(`docs/adapters/SELECTION-AGENT.md`).
+
+`adapters/mihomo` + `cmd/phlogognosis-agent` measure a dedicated measurement
+group through a per-group SOCKS listener and pin the live Selector group to the
+recommended node via the host API. A failed cycle leaves the live group unchanged
+(fail-open); existing connections are not migrated.
+
+- Mihomo v1.19.34: six real nodes; selected node-02; `applied=true`; `live_now` =
+  node-02; live mixed-port egress `95.85.94.15` vs direct `183.11.219.30`.
+- sing-box v1.14.8 (converted with the old Sub-Store sidecar): six nodes; selected
+  node-02; `applied=true`; `live_now` = node-02; live SOCKS egress `95.85.94.15`.
+
+**尚未实现**: Xray selection control. Xray exposes `SetOverrideTarget` via its
+gRPC/CLI (`xray api bo`), but it has a different config/API model and does not
+support Hysteria2; a full Xray adapter remains a roadmap item.
+
 ## Acceptance matrix
 
 | # | Result | Evidence |
@@ -363,6 +382,7 @@ needed for any per-node core is implemented.
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
 | A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
 | A-36 other cores | Pass for sing-box | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`), six real nodes and distinct exits; Xray not tested |
+| A-37 selection replacement | Pass for Mihomo + sing-box | Agent tool `871f9e3`: `applied=true`, `live_now` equals selected node, live egress matches; Xray not implemented |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
 

@@ -97,6 +97,8 @@ Rules:
   adapter, testing checklist and common mistakes.
 - [HOST-CAPABILITY-MAPPING.md](HOST-CAPABILITY-MAPPING.md) — engine capability
   support table, MiaoSpeed-style metric mapping, scope rules and limitations.
+- [SELECTION-AGENT.md](SELECTION-AGENT.md) — production selection agent for
+  Mihomo and sing-box (replaces native Selector/url-test logic).
 
 ## Verify
 

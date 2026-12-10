@@ -30,8 +30,10 @@
 | `observability/redact` | `domain` |
 | `adapters/generic` | `domain`, `engine`, `measurement`, `security`, `selection`, `storage` |
 | `adapters/standalone` | `domain`, `engine` |
+| `adapters/mihomo` | `adapters/generic`, `domain`, `engine`, `measurement`, `security`, `selection`, `storage` |
 | `cmd/phlogognosis-demo` | all of the above |
 | `cmd/phlogo-e2e` | `adapters/generic`, `domain`, `engine`, `measurement`, `security`, `selection` |
+| `cmd/phlogognosis-agent` | `adapters/mihomo`, `observability` |
 
 ## Enforced check
 

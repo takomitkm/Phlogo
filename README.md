@@ -81,6 +81,12 @@ user's real Mihomo config are recorded in
 (converted with the old Sub-Store sidecar), six real nodes each, distinct public
 exits versus direct egress, and lowest-RTT recommendations.
 
+`cmd/phlogognosis-agent` goes one step further: it replaces a Mihomo or sing-box
+Selector group's native choice. Probing runs through a dedicated measurement group
+and listener, so live traffic is not disturbed; only the final recommendation is
+applied to the live group. See
+[SELECTION-AGENT.md](docs/adapters/SELECTION-AGENT.md).
+
 ## Status and scope
 
 - **No Mihomo, Xray or sing-box adapter is implemented**; there are no empty

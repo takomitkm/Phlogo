@@ -42,8 +42,10 @@ credentials, WebSocket measurement protocols, or production host adapters.
 | `observability` | slog JSON + redaction | `observability.go`, `redact/` |
 | `adapters/generic` | Host-neutral adapter + session | `generic.go`, `session.go` |
 | `adapters/standalone` | Reference direct-path host | `host.go` |
+| `adapters/mihomo` | Production Mihomo/Clash-API selection agent | `client.go`, `host.go`, `agent.go` |
 | `cmd/phlogognosis-demo` | Runnable demo | `main.go` |
-| `cmd/phlogo-e2e` | Real-proxy validation harness (Mihomo) | `main.go`, `mihomo.go`, `config.go` |
+| `cmd/phlogo-e2e` | Real-proxy validation harness | `main.go`, `mihomo.go`, `config.go` |
+| `cmd/phlogognosis-agent` | Production selection agent | `main.go` |
 
 ## Dependency direction
 

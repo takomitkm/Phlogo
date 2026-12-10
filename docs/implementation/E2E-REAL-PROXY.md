@@ -135,7 +135,35 @@ Raw evidence (outside the repository):
 `$PHLOGO_WORK/evidence/e2e-school-singbox-evidence.json` and
 `$PHLOGO_WORK/evidence/e2e-school-singbox-run.log`.
 
-## 6. Repeat both runs
+## 6. Selection replacement (agent)
+
+`cmd/phlogognosis-agent` was run on the school machine with the Actions-built
+artifact (tool `871f9e3`) against both hosts. It measures a dedicated measurement
+group and applies only the final recommendation to the live Selector group.
+
+Mihomo v1.19.34 (derived config: live Selector + `__phlogo_measure` + listener):
+
+- six nodes measured; selected node-02; `status.json` reports `applied=true` and
+  `live_now` equal to the selected node;
+- live mixed-port egress after the step: `95.85.94.15` (node-02), while the direct
+  school egress is `183.11.219.30`.
+
+sing-box v1.14.8 (converter output → live/measure selectors + two SOCKS inbounds +
+Clash API):
+
+- six nodes measured; selected node-02; `applied=true`, `live_now` = node-02;
+- a static probe through the live SOCKS inbound returned `95.85.94.15`, matching
+  the selected node's exit.
+
+This is a real replacement of the managed Selector group's native choice: the
+host's own url-test/fallback group is no longer deciding for that group. Existing
+connections are not migrated; only new connections follow the changed selector.
+
+Raw evidence: `$PHLOGO_WORK/evidence/e2e-school-agent-status.json`,
+`e2e-school-agent-live.txt`, `e2e-school-sb-agent-status.json`,
+`e2e-school-sb-agent-live.txt`, `e2e-school-sb-live-evidence.json`.
+
+## 7. Repeat both runs
 
 Mihomo (Actions artifact + bundled Mihomo, auto-detected Selector):
 
@@ -165,7 +193,7 @@ phlogo-e2e -static map.json -workload general_vpn   -url https://www.gstatic.com
 The credential-bearing configs and derived files are removed from the school
 machine after each run; only the tool/Mihomo binaries and a wrapper remain.
 
-## 7. What this proves and what it does not
+## 8. What this proves and what it does not
 
 Proved:
 
@@ -191,7 +219,7 @@ Not proved / not done:
 - sing-box coverage depends on the converter's per-protocol filtering and the
   legacy-field cleanup; it is not full sing-box feature coverage.
 
-## 8. Other cores
+## 9. Other cores
 
 The old Sub-Store sidecar (`deploy/substore-sidecar` at commit `44341ec`) is the
 conversion tool referenced by the user. It is restored from git history, not

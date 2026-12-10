@@ -27,6 +27,16 @@ daemon is deferred (`docs/implementation/ROADMAP.md`).
 None of these is mandatory except the base identity/capability surface and the
 interfaces needed for the operations the host actually calls.
 
+## Production selection agent
+
+`cmd/phlogognosis-agent` is the first production integration. For Mihomo it
+derives a dedicated measurement Selector group and SOCKS listener from a real
+YAML; for sing-box it derives live/measure selectors, two SOCKS inbounds and a
+Clash API from the old converter output. It measures through the measurement
+group and applies the recommendation to the live Selector. A failed cycle leaves
+the live group untouched (fail-open). The optional local read-only API is
+loopback-only with a Bearer token. Xray is not implemented.
+
 ## Embedded flow
 
 ```text

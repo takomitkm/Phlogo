@@ -91,6 +91,13 @@ Implemented and covered by `selection/decision_test.go`:
   observations, build candidates, recommend, apply feedback, refresh/diff and
   persist path metadata). Unknown paths are rejected; there is no direct-dial
   fallback.
+- **`adapters/mihomo` + `cmd/phlogognosis-agent`**: production selection agent.
+  It measures a dedicated measurement Selector group through a per-group SOCKS
+  listener and applies the recommendation to the live Selector via the host API.
+  Mihomo derives the measurement group/listener from a real YAML; sing-box uses
+  `-derive-singbox` on the old converter output (live+measure selectors, two
+  SOCKS inbounds, Clash API). Fail-open: a failed cycle never changes the live
+  group.
 - **`adapters/standalone`**: reference host that builds real direct paths,
   optionally bound to a local IP and `tcp`/`tcp4`/`tcp6` family, with a dial audit
   trail and recorded selection. It never claims proxy-tunnel validation.
@@ -176,7 +183,7 @@ would have to exist first.
 
 | Deferred item | Current state / reason | Trigger to start |
 |---|---|---|
-| Mihomo / Xray / sing-box adapters | Core has no engine import by design. `cmd/phlogo-e2e` validates real Mihomo and sing-box paths with the user's config, but it is a test harness, not a production adapter. Only `adapters/generic` (host-neutral) and `adapters/standalone` (direct reference) exist. Credentials and engine config never enter Core. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
+| Xray adapter / selection control | Mihomo and sing-box are controlled by `adapters/mihomo` + `cmd/phlogognosis-agent`; Xray is not implemented. Xray has a different API (`SetOverrideTarget` via gRPC/CLI) and does not support Hysteria2 nodes. | A real Xray config with Vless outbounds and a balancer; then apply overrides through `xray api bo`. Core stays engine-independent; credentials stay with the host. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
 | Local daemon + IPC | Core is an embedded library. No process, socket, HTTP server or IPC surface exists. | More than one local consumer needs a shared selection, or the host requires process isolation. The minimal HTTP surface in §3 is the starting point; fail-open is mandatory. |
 | Automated netem scenarios | The execution environment is WSL2 non-root and has no `tc`; no kernel-level impairment is scripted. Current tests use local HTTP servers with server-side delay/drop and loopback direct paths. | A Linux runner with root (or a network namespace helper) and `tc` is available in CI, and the scenario can be made deterministic and bounded. Keep the current local-server tests as the fast layer. |
 | QUIC handshake probing | Transport is currently a coarse host-neutral label; probe paths are TCP/HTTP and UDP. No QUIC handshake, 0-RTT or migration probing exists. | A host exposes a QUIC path dialer and handshake metadata, and the product needs handshake-level metrics rather than HTTP RTT. |
