@@ -20,17 +20,17 @@ func testGuard(t *testing.T) *security.Guard {
 	return g
 }
 
-func fakeProber(limit int) func(context.Context, int) (engine.PMTUProbeResult, error) {
+func fakeProber(limit, overhead int) func(context.Context, int) (engine.PMTUProbeResult, error) {
 	return func(_ context.Context, payload int) (engine.PMTUProbeResult, error) {
 		if payload <= limit {
 			return engine.PMTUProbeResult{Delivered: true}, nil
 		}
-		return engine.PMTUProbeResult{TooBig: true, NextHopMTU: limit + 28}, nil
+		return engine.PMTUProbeResult{TooBig: true, NextHopMTU: limit + overhead}, nil
 	}
 }
 
 func TestSearchConvergesIPv4(t *testing.T) {
-	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1472, MaxRounds: 12, Timeout: time.Second, overhead: 28}, fakeProber(1400))
+	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1472, MaxRounds: 12, Timeout: time.Second, overhead: 28}, fakeProber(1400, 28))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSearchConvergesIPv4(t *testing.T) {
 }
 
 func TestSearchConvergesIPv6Overhead(t *testing.T) {
-	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1452, MaxRounds: 12, Timeout: time.Second, overhead: 48}, fakeProber(1400))
+	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1452, MaxRounds: 12, Timeout: time.Second, overhead: 48}, fakeProber(1400, 48))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSearchUsesICMPNextHopMTU(t *testing.T) {
 }
 
 func TestSearchMaxDeliveredIsLowerBound(t *testing.T) {
-	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1472, MaxRounds: 4, Timeout: time.Second, overhead: 28}, fakeProber(9000))
+	est, err := Search(context.Background(), Config{MinPayload: 1200, MaxPayload: 1472, MaxRounds: 4, Timeout: time.Second, overhead: 28}, fakeProber(9000, 28))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func runMacro(t *testing.T, dial func(context.Context, engine.PMTUProbeRequest) 
 		PathID: "00000000-0000-0000-0000-000000000001",
 		Params: map[string]any{
 			"pmtu_target": "8.8.8.8:443", "pmtu_min_payload": 1200, "pmtu_max_payload": 1472,
-			"pmtu_max_rounds": 8, "pmtu_timeout_ms": 500,
+			"pmtu_max_rounds": 12, "pmtu_timeout_ms": 500,
 		},
 		Guard:    testGuard(t),
 		DialPMTU: dial,
