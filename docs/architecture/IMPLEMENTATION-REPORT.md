@@ -90,8 +90,9 @@ on `rust-core` and `archive`; current docs do not claim they are active.
 ## 12. Dependency changes
 
 Core uses the Go standard library plus `github.com/google/uuid`.
-`go mod tidy` has been run; old dependencies (gorilla websocket, x/crypto, yaml)
-were only used by removed modules and are no longer required.
+`go mod tidy` has been run; `go mod graph` shows only that module (plus the Go
+toolchain), and old dependencies (gorilla websocket, x/crypto, yaml) were only
+used by removed modules and are no longer required.
 
 ## 13. Licensing / code source
 
