@@ -160,7 +160,9 @@ SOCKS balancer + `RoutingService`):
 
 - six VLESS nodes measured; selected node-03; `applied=true`;
 - live SOCKS exit after the step: `85.234.83.223`, matching the selected node's
-  measured exit.
+  measured exit;
+- `game_udp` with STUN probes: only node-05/node-06 returned UDP traffic in this
+  subscription; selected node-05, `applied=true`, live exit `23.237.50.27`.
 
 This is a real replacement of the managed Selector group's native choice: the
 host's own url-test/fallback group is no longer deciding for that group. For

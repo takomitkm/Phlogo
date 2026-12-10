@@ -11,6 +11,7 @@ import (
 
 	"github.com/takomitkm/PhlogoGnosis/domain"
 	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/internal/socks"
 )
 
 // staticMapFile describes pre-created per-node SOCKS listeners. It is used for
@@ -42,7 +43,7 @@ func (h *staticHost) Identity() engine.Identity {
 }
 
 func (h *staticHost) Capabilities() engine.Capabilities {
-	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true}
+	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true, engine.CapPathPacketDial: true}
 }
 
 func (h *staticHost) Generation(context.Context) (uint64, string, error) { return 1, "static-e2e", nil }
@@ -61,8 +62,12 @@ func (h *staticHost) DialStream(ctx context.Context, pathID domain.PathID, netwo
 	return dialSOCKS5(ctx, node.Socks, address, "", "", timeoutOr(h.timeout, 10*time.Second))
 }
 
-func (h *staticHost) DialPacket(context.Context, domain.PathID, string, string) (net.PacketConn, error) {
-	return nil, engine.ErrCapabilityUnsupported
+func (h *staticHost) DialPacket(ctx context.Context, pathID domain.PathID, network, address string) (net.PacketConn, error) {
+	node, ok := h.byID[pathID]
+	if !ok {
+		return nil, fmt.Errorf("unknown path %s", pathID)
+	}
+	return socks.DialPacket(ctx, node.Socks, address, "", "", timeoutOr(h.timeout, 10*time.Second))
 }
 
 func buildStaticPaths(core string, nodes []staticNode, target domain.TargetScope, generation uint64, now time.Time) ([]domain.PathInstance, map[domain.PathID]staticNode, error) {
@@ -76,7 +81,7 @@ func buildStaticPaths(core string, nodes []staticNode, target domain.TargetScope
 		if err != nil {
 			return nil, nil, err
 		}
-		path.Capabilities = map[string]bool{"stream": true, "packet": false}
+		path.Capabilities = map[string]bool{"stream": true, "packet": true}
 		paths = append(paths, path)
 		byID[path.ID] = node
 	}

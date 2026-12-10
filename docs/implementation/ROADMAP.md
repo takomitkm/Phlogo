@@ -114,8 +114,8 @@ Implemented and covered by `selection/decision_test.go`:
   `Trigger`.
 - **Measurement** (`measurement/`): Matrix/Macro registry and executor with
   shared macro execution, four-state results and provenance, rolling global/per
-  path byte `Budget`, net macros (HTTP/speed/UDP/STUN/GeoIP/IP stack), restricted
-  arithmetic `scriptmacro`.
+  path byte `Budget`, net macros (HTTP/speed/UDP/STUN/GeoIP/IP stack), UDP burst
+  probes with loss sequence, and restricted arithmetic `scriptmacro`.
 - **Security** (`security/guard.go`): target policy (allow/deny hosts, ports,
   CIDRs), metadata CIDR denial, DNS-rebinding check by validating every resolved
   address and dialing only a validated IP literal.

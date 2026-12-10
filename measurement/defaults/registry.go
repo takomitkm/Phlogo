@@ -17,6 +17,7 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		netmacro.HTTPMacro{},
 		netmacro.SpeedMacro{},
 		netmacro.UDPMacro{},
+		netmacro.UDPBurstMacro{},
 		netmacro.GeoIPMacro{Lookup: geoLookup},
 		netmacro.IPStackMacro{},
 		scriptmacro.Runner{},
@@ -64,6 +65,11 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "UDP_CONNECTIVITY", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "udp_packet", OutputKey: "udp.connectivity", Description: "UDP request succeeded"},
 		{ID: "UDP_RTT", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "udp_packet", OutputKey: "udp.rtt_ms", Description: "UDP request/response RTT"},
 		{ID: "UDP_RESPONSE_BYTES", Version: "1", Unit: "bytes", Kind: measurement.ValueKindFloat, MacroID: "udp_packet", OutputKey: "udp.response_bytes", Description: "UDP response size"},
+		{ID: "UDP_LOSS_SEQUENCE", Version: "1", Unit: "series", Kind: measurement.ValueKindSeries, MacroID: "udp_burst", OutputKey: "udp.loss_sequence", Description: "Per-probe UDP loss sequence (true = lost)"},
+		{ID: "UDP_LOSS_RATE", Version: "1", Unit: "ratio", Kind: measurement.ValueKindFloat, MacroID: "udp_burst", OutputKey: "udp.loss_rate", Description: "UDP probe loss ratio"},
+		{ID: "UDP_RTT_P50", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "udp_burst", OutputKey: "udp.rtt.p50_ms", Description: "Median UDP RTT"},
+		{ID: "UDP_RTT_P95", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "udp_burst", OutputKey: "udp.rtt.p95_ms", Description: "P95 UDP RTT"},
+		{ID: "UDP_JITTER", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "udp_burst", OutputKey: "udp.rtt.jitter_ms", Description: "Mean absolute UDP RTT difference"},
 		{ID: "STUN_BINDING_SUCCESS", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "udp_packet", OutputKey: "stun.binding_success", Description: "STUN binding success"},
 		{ID: "STUN_MAPPED_ADDR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.mapped_addr", Description: "STUN XOR-MAPPED-ADDRESS"},
 		{ID: "STUN_MAPPING_BEHAVIOR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.mapping_behavior", Description: "RFC 5780 NAT mapping behavior"},
@@ -90,7 +96,7 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 			switch matrices[i].MacroID {
 			case "http_stream", "http_speed", "ip_stack":
 				matrices[i].RequiredCapability = "stream"
-			case "udp_packet":
+			case "udp_packet", "udp_burst":
 				matrices[i].RequiredCapability = "packet"
 			}
 		}

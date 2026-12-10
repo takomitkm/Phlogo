@@ -47,6 +47,10 @@ a single upload window bucket.
 | `UDP_CONNECTIVITY` | bool | UDP request got a response |
 | `UDP_RTT` | ms | UDP request/response RTT |
 | `UDP_RESPONSE_BYTES` | bytes | Response size |
+| `UDP_LOSS_SEQUENCE` | bool series | Per-probe UDP loss sequence from repeated UDP/STUN probes |
+| `UDP_LOSS_RATE` | ratio | UDP probe loss ratio |
+| `UDP_RTT_P50` / `UDP_RTT_P95` | ms | UDP RTT percentiles |
+| `UDP_JITTER` | ms | Mean absolute UDP RTT difference |
 | `STUN_BINDING_SUCCESS` | bool | Binding response received |
 | `STUN_MAPPED_ADDR` | text | XOR-MAPPED-ADDRESS / MAPPED-ADDRESS |
 | `STUN_MAPPING_BEHAVIOR` | text | RFC 5780 mapping behavior or `unknown` |

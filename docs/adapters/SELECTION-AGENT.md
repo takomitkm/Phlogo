@@ -85,7 +85,7 @@ touches the live selection on failure (fail-open).
 | `measure_socks` | SOCKS listener bound to `measure_group` (Mihomo/sing-box) |
 | `xray_binary`, `api_server`, `balancer`, `map_path`, `live_socks` | Xray binary, RoutingService address, balancer tag, static node map and live SOCKS listener |
 | `manage` | Apply recommendations to the live selection (false = dry run) |
-| `workload`, `target`, `download_url`, `udp_target` | Decision policy and probe targets (`udp_target` required for `game_udp`; `download_url` for streaming/download) |
+| `workload`, `target`, `download_url`, `udp_target`, `udp_mode` | Decision policy and probe targets (`udp_target` required for `game_udp`; `udp_mode=stun` sends STUN binding requests; `download_url` for streaming/download) |
 | `nodes`, `include`, `exclude` | Candidate selection |
 | `interval_seconds`, `repeats`, `timeout_seconds` | Probe cadence |
 | `switch_margin`, `min_dwell_seconds`, `cooldown_seconds`, `confirmations` | Hysteresis |
@@ -113,11 +113,19 @@ Xray v26.11.9 (converted `v2ray` URI list, six VLESS nodes):
   `85.234.83.223`, matching the selected node's measured exit;
 - the live balancer override was applied with `xray api bo`; the process was run
   and stopped in one SSH session to avoid the Windows SSH job cleanup.
+- `game_udp` run with STUN probes (`stun.cloudflare.com:3478`, five UDP probes per
+  path): all six paths measured; only `node-05`/`node-06` returned UDP traffic in
+  this subscription, and the policy selected `node-05` (`applied=true`, live exit
+  `23.237.50.27`). The other nodes were excluded for missing UDP metrics, not
+  silently ranked as zero. A static `phlogo-e2e` run recorded the same UDP
+  measurements (`xray-udp-evidence.json`).
 
 Raw evidence: `$PHLOGO_WORK/evidence/e2e-school-agent-status.json`,
 `e2e-school-agent-live.txt`, `e2e-school-sb-agent-status.json`,
 `e2e-school-sb-agent-live.txt`, `e2e-school-sb-live-evidence.json`,
-`xray-school-agent.out`, `xray-school-status.json`.
+`xray-school-agent.out`, `xray-school-status.json`,
+`xray-school-gameudp-agent.out`, `xray-school-gameudp-status.json`,
+`xray-udp-evidence.json`.
 Node names are kept only in local evidence; the repository records labels.
 
 ## What it replaces — and what it does not
@@ -151,6 +159,9 @@ Does not replace:
   guarantee that the previous selection is healthy.
 - Xray currently selects only VLESS URIs from the converter output; Hysteria2
   and other protocols are not converted by this path.
+- `game_udp` requires SOCKS5 UDP ASSOCIATE support in the core and UDP-capable
+  nodes. If no measured path has UDP reachability, the policy excludes all
+  candidates and the live selection stays fail-open (it does not guess).
 - No connection migration; no multi-hop orchestration.
 - The local API is loopback-only and agent-scoped; it is not a shared daemon and
   `POST /v1/paths` is not applicable to agent mode.

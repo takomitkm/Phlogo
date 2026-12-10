@@ -59,6 +59,33 @@ func TestBurstLossObservations(t *testing.T) {
 	}
 }
 
+func TestUDPBurstAndReachabilityObservations(t *testing.T) {
+	path := makeGenericPath(t, "a", "target.example", 1, domain.EntryInterface{Kind: domain.EntryKindDirect})
+	session, _ := newExtensionSession(t, []domain.PathInstance{path})
+	session.Observe(measurement.RunResult{
+		PathID: string(path.ID),
+		Results: []measurement.MatrixResult{
+			{
+				MatrixID: "UDP_LOSS_SEQUENCE", State: domain.MetricMeasured,
+				Value: []bool{true, false, true, true}, Timestamp: time.Now().UnixNano(),
+				Provenance: domain.Provenance{PathID: path.ID, Source: domain.SourceActiveProbe, Observer: "test", Scope: domain.ScopePathEndToEnd},
+			},
+			{
+				MatrixID: "UDP_LOSS_RATE", State: domain.MetricMeasured,
+				Value: 0.75, Timestamp: time.Now().UnixNano(),
+				Provenance: domain.Provenance{PathID: path.ID, Source: domain.SourceActiveProbe, Observer: "test", Scope: domain.ScopePathEndToEnd},
+			},
+		},
+	})
+	series := session.Series(path.ID)
+	if got := *series[selection.MetricUDPBurstMax][0].Value; got != 2 {
+		t.Fatalf("udp burst max = %v, want 2", got)
+	}
+	if got := *series[selection.MetricUDPReachable][0].Value; got != 1 {
+		t.Fatalf("udp reachable = %v, want 1 (partial loss still reachable)", got)
+	}
+}
+
 func TestIngestPassiveKeepsActiveSeriesSeparate(t *testing.T) {
 	path := makeGenericPath(t, "a", "target.example", 1, domain.EntryInterface{Kind: domain.EntryKindDirect})
 	session, _ := newExtensionSession(t, []domain.PathInstance{path})

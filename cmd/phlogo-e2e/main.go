@@ -57,6 +57,8 @@ type options struct {
 	revealNames  bool
 	revealIPs    bool
 	staticMap    string
+	udpTarget    string
+	udpMode      string
 	buildSingbox string
 	outConfig    string
 	outMap       string
@@ -76,7 +78,7 @@ func main() {
 	flag.StringVar(&o.probeURL, "url", "https://www.gstatic.com/generate_204", "probe URL")
 	flag.StringVar(&o.exitURL, "exit-url", "https://api.ipify.org", "exit-IP echo URL")
 	flag.StringVar(&o.downloadURL, "download-url", "", "optional download URL for throughput matrices")
-	workloadName := flag.String("workload", "general_vpn", "workload policy: online_game|voice|video|download|web|general_vpn")
+	workloadName := flag.String("workload", "general_vpn", "workload policy: online_game|game_udp|voice|voice_video|video|streaming|download|web|general_vpn")
 	flag.IntVar(&o.repeats, "repeats", 3, "probe repeats per matrix")
 	flag.DurationVar(&o.timeout, "timeout", 15*time.Second, "per-path measurement timeout")
 	flag.StringVar(&o.out, "out", "", "write JSON evidence to this path")
@@ -90,6 +92,8 @@ func main() {
 	flag.BoolVar(&o.revealNames, "reveal-names", false, "print real node names instead of node-NN labels")
 	flag.BoolVar(&o.revealIPs, "reveal-ips", false, "print full exit IPs instead of masking the last octet")
 	flag.StringVar(&o.staticMap, "static", "", "measure pre-created per-node SOCKS listeners from a JSON map")
+	flag.StringVar(&o.udpTarget, "udp-target", "", "optional host:port for UDP burst probes")
+	flag.StringVar(&o.udpMode, "udp-mode", "", "UDP probe mode: stun for STUN binding requests")
 	flag.StringVar(&o.buildSingbox, "build-singbox", "", "build a sing-box config from converter JSON (then exit)")
 	flag.StringVar(&o.outConfig, "out-config", "", "sing-box config output path (with -build-singbox)")
 	flag.StringVar(&o.outMap, "out-map", "", "static map output path (with -build-singbox)")

@@ -52,7 +52,7 @@ workload policies (including workloads outside `domain.KnownWorkloads()`).
 | Policy | Hard constraints | Rank keys (in order) | Weight metric |
 |---|---|---|---|
 | `online-game-v1` | loss present, ≤2%; jitter ≤30ms; p50 ≤120ms | loss ↓, p95 RTT ↓, jitter ↓ | p50 ↓ |
-| `game-udp-v1` | UDP reachable present, =1 | longest loss burst ↓, UDP RTT ↓, jitter ↓ | UDP RTT ↓ |
+| `game-udp-v1` | UDP reachable present, =1; UDP loss rate present, ≤2% | longest UDP loss burst ↓, UDP p95 RTT ↓, UDP jitter ↓ | UDP p50 RTT ↓ |
 | `voice-v1` | loss present, ≤3%; jitter ≤30ms; p50 ≤150ms | jitter ↓, loss ↓, p50 ↓ | p50 ↓ |
 | `voice-video-v1` | loss present, ≤4%; jitter ≤35ms; p50 ≤180ms | jitter ↓, longest burst ↓, loss ↓ | jitter ↓ |
 | `video-v1` | loss present, ≤5%; download ≥500 KB/s; p50 ≤200ms | throughput ↑, loss ↓, p50 ↓ | throughput ↑ |
@@ -71,7 +71,9 @@ Decision metrics are host-neutral names:
 `reachability`, `loss.rate`, `loss.burst_max`, `loss.burst_mean`,
 `loss.burst_count`, `rtt.p50_ms`, `rtt.p95_ms`, `rtt.jitter_ms`,
 `ttfb.p95_ms`, `throughput.download_bps`, `throughput.upload_bps`,
-`udp.reachable`, `udp.rtt_ms`.
+`udp.reachable`, `udp.loss_rate`, `udp.loss.burst_max`, `udp.loss.burst_mean`,
+`udp.loss.burst_count`, `udp.rtt_ms`, `udp.rtt.p50_ms`, `udp.rtt.p95_ms`,
+`udp.rtt.jitter_ms`.
 
 `adapters/generic.DecisionMetric` maps matrix IDs onto these names; the same
 package converts `TEST_PING_LOSS_SEQUENCE` into RFC 3611-style burst

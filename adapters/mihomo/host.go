@@ -36,7 +36,7 @@ func (h *Host) Identity() engine.Identity {
 }
 
 func (h *Host) Capabilities() engine.Capabilities {
-	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true}
+	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true, engine.CapPathPacketDial: true}
 }
 
 func (h *Host) Generation(context.Context) (uint64, string, error) {
@@ -71,8 +71,24 @@ func (h *Host) DialStream(ctx context.Context, pathID domain.PathID, network, ad
 	return conn, nil
 }
 
-func (h *Host) DialPacket(context.Context, domain.PathID, string, string) (net.PacketConn, error) {
-	return nil, engine.ErrCapabilityUnsupported
+// DialPacket selects the node in the measurement group and opens a SOCKS5 UDP
+// association through the dedicated measurement listener.
+func (h *Host) DialPacket(ctx context.Context, pathID domain.PathID, network, address string) (net.PacketConn, error) {
+	node, ok := h.byID[pathID]
+	if !ok {
+		return nil, fmt.Errorf("unknown path %s", pathID)
+	}
+	h.mu.Lock()
+	if err := h.client.Select(ctx, h.group, node); err != nil {
+		h.mu.Unlock()
+		return nil, err
+	}
+	conn, err := socks.DialPacket(ctx, h.socks, address, "", "", h.timeout)
+	h.mu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("socks5 udp through %q: %w", node, err)
+	}
+	return conn, nil
 }
 
 // BuildPaths builds one PathInstance per node. The measurement listener and group
@@ -89,7 +105,7 @@ func BuildPaths(nodes []string, group, socks string, target domain.TargetScope, 
 		if err != nil {
 			return nil, nil, err
 		}
-		path.Capabilities = map[string]bool{"stream": true, "packet": false}
+		path.Capabilities = map[string]bool{"stream": true, "packet": true}
 		paths = append(paths, path)
 		byID[path.ID] = node
 	}

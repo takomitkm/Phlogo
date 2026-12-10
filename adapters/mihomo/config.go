@@ -27,9 +27,11 @@ type Config struct {
 	DownloadURL string `json:"download_url"`
 	// UDPTarget is a host:port for game_udp probes. Required for game_udp.
 	UDPTarget string `json:"udp_target"`
-	Include   string `json:"include"`
-	Exclude   string `json:"exclude"`
-	Nodes     int    `json:"nodes"`
+	// UDPMode is "stun" to send STUN binding requests, empty for plain echo probes.
+	UDPMode string `json:"udp_mode"`
+	Include string `json:"include"`
+	Exclude string `json:"exclude"`
+	Nodes   int    `json:"nodes"`
 
 	IntervalSeconds int `json:"interval_seconds"`
 	Repeats         int `json:"repeats"`

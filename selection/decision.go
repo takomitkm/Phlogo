@@ -27,7 +27,14 @@ const (
 	MetricThroughputDown = "throughput.download_bps"
 	MetricThroughputUp   = "throughput.upload_bps"
 	MetricUDPReachable   = "udp.reachable"
+	MetricUDPLossRate    = "udp.loss_rate"
+	MetricUDPBurstMax    = "udp.loss.burst_max"
+	MetricUDPBurstMean   = "udp.loss.burst_mean"
+	MetricUDPBurstCount  = "udp.loss.burst_count"
 	MetricUDPRTT         = "udp.rtt_ms"
+	MetricUDPRTTp50      = "udp.rtt.p50_ms"
+	MetricUDPRTTp95      = "udp.rtt.p95_ms"
+	MetricUDPJitter      = "udp.rtt.jitter_ms"
 )
 
 // PathCandidate is one path plus its observed metric series. LongTerm is the

@@ -100,6 +100,7 @@ One macro execution still serves all matrices referencing it (test
 | Local DNS lookup timing | Implemented; absent (not zero) when the proxy resolves the hostname |
 | Download/upload real bytes, average/max/per-second, byte+duration caps, truncation flag, budget | Implemented |
 | UDP request/response, connectivity, RTT, STUN binding/mapped address | Implemented |
+| Repeated UDP/STUN burst probes, UDP loss sequence/rate, UDP p50/p95 RTT and jitter | Implemented (`udp_burst`) |
 | NAT mapping/filtering/type (RFC 5780-style), `unknown` with reason when insufficient | Implemented with limits |
 | GeoIP (country/region/city/ISP/ASN/org/timezone), replaceable provider | Implemented (provider required) |
 | IPv4/IPv6 stack probing | Implemented |
@@ -353,6 +354,9 @@ migrated.
 - Xray v26.11.9 (same sidecar, `v2ray` target): six VLESS nodes; selected
   node-03; `applied=true`; live exit `85.234.83.223`, matching the node-03
   measurement exit.
+- Xray `game_udp` with STUN probes: six paths measured, node-05/node-06 only had
+  UDP reachability; selected node-05, `applied=true`, live exit `23.237.50.27`.
+  Nodes without UDP metrics were excluded explicitly.
 
 ## Acceptance matrix
 

@@ -28,7 +28,7 @@ func (h *Host) Identity() engine.Identity {
 }
 
 func (h *Host) Capabilities() engine.Capabilities {
-	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true}
+	return engine.Capabilities{engine.CapPathCatalog: true, engine.CapPathStreamDial: true, engine.CapPathPacketDial: true}
 }
 
 func (h *Host) Generation(context.Context) (uint64, string, error) { return 1, "xray", nil }
@@ -47,8 +47,12 @@ func (h *Host) DialStream(ctx context.Context, pathID domain.PathID, network, ad
 	return socks.Dial(ctx, node.Socks, address, "", "", h.timeout)
 }
 
-func (h *Host) DialPacket(context.Context, domain.PathID, string, string) (net.PacketConn, error) {
-	return nil, engine.ErrCapabilityUnsupported
+func (h *Host) DialPacket(ctx context.Context, pathID domain.PathID, network, address string) (net.PacketConn, error) {
+	node, ok := h.byID[pathID]
+	if !ok {
+		return nil, fmt.Errorf("unknown path %s", pathID)
+	}
+	return socks.DialPacket(ctx, node.Socks, address, "", "", h.timeout)
 }
 
 // BuildPaths builds one path per node; the SOCKS port and Xray tag are structural.
@@ -63,7 +67,7 @@ func BuildPaths(nodes []Node, core string, target domain.TargetScope, generation
 		if err != nil {
 			return nil, nil, err
 		}
-		path.Capabilities = map[string]bool{"stream": true, "packet": false}
+		path.Capabilities = map[string]bool{"stream": true, "packet": true}
 		paths = append(paths, path)
 		byID[path.ID] = node
 	}

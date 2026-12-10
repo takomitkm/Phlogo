@@ -167,9 +167,14 @@ func (a *Agent) Step(ctx context.Context) (selection.Recommendation, error) {
 		params["max_duration_ms"] = 4000
 	}
 	if a.cfg.UDPTarget != "" {
-		matrices = append(matrices, "UDP_CONNECTIVITY", "UDP_RTT", "UDP_RESPONSE_BYTES")
+		matrices = append(matrices, "UDP_CONNECTIVITY", "UDP_RTT", "UDP_RESPONSE_BYTES",
+			"UDP_LOSS_SEQUENCE", "UDP_LOSS_RATE", "UDP_RTT_P50", "UDP_RTT_P95", "UDP_JITTER")
 		params["udp_target"] = a.cfg.UDPTarget
-		params["udp_timeout_ms"] = int(a.cfg.Timeout() / time.Millisecond)
+		params["udp_timeout_ms"] = 1000
+		params["udp_repeats"] = 5
+		if a.cfg.UDPMode != "" {
+			params["udp_mode"] = a.cfg.UDPMode
+		}
 	}
 	measured := 0
 	for _, path := range paths {

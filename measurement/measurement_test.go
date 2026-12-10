@@ -113,6 +113,45 @@ func TestUDPMacroAndSTUN(t *testing.T) {
 	}
 }
 
+func TestUDPBurstMacroRecordsLossSequence(t *testing.T) {
+	echo, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	go func() {
+		buf := make([]byte, 64)
+		for {
+			n, addr, err := echo.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			_, _ = echo.WriteTo(buf[:n], addr)
+		}
+	}()
+	out, err := netmacro.UDPBurstMacro{}.Execute(context.Background(), measurement.MacroInput{
+		Params: map[string]any{"udp_target": echo.LocalAddr().String(), "udp_repeats": 5},
+		DialPacket: func(context.Context) (net.PacketConn, error) {
+			return net.ListenPacket("udp", "127.0.0.1:0")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	loss, ok := out.Values["udp.loss_sequence"].([]bool)
+	if !ok || len(loss) != 5 {
+		t.Fatalf("loss sequence = %#v", out.Values["udp.loss_sequence"])
+	}
+	for i, l := range loss {
+		if l {
+			t.Fatalf("probe %d lost on a local echo server", i)
+		}
+	}
+	if out.Values["udp.rtt.p50_ms"] == nil || out.Values["udp.loss_rate"].(float64) != 0 {
+		t.Fatalf("values = %#v", out.Values)
+	}
+}
+
 func TestGeoIPMacroAndIPStack(t *testing.T) {
 	geo := netmacro.GeoIPMacro{Lookup: func(context.Context, string) (netmacro.GeoInfo, error) {
 		return netmacro.GeoInfo{Country: "JP", ISP: "Example", ASN: "AS1", Timezone: "Asia/Tokyo"}, nil

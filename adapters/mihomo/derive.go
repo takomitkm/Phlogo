@@ -90,8 +90,8 @@ func DeriveConfig(srcPath, dstPath string, opts DeriveOptions) error {
 	fmt.Fprintf(&out, "external-controller: 127.0.0.1:%d\n", opts.APIPort)
 	fmt.Fprintf(&out, "secret: %s\n", yamlScalar(opts.Secret))
 	out.WriteString("unified-delay: true\ntcp-concurrent: true\n")
-	out.WriteString("listeners:\n  - name: phlogo-measure\n    type: socks\n    listen: 127.0.0.1\n")
-	fmt.Fprintf(&out, "    port: %d\n    proxy: %s\n", opts.MeasurePort, yamlScalar(opts.MeasureGroup))
+	out.WriteString("listeners:\n  - name: phlogo-measure\n    type: mixed\n    listen: 127.0.0.1\n")
+	fmt.Fprintf(&out, "    port: %d\n    proxy: %s\n    udp: true\n", opts.MeasurePort, yamlScalar(opts.MeasureGroup))
 	out.WriteString(proxies)
 	if !strings.HasSuffix(proxies, "\n") {
 		out.WriteString("\n")

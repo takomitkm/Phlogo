@@ -22,6 +22,7 @@ type Config struct {
 	Target      string `json:"target"`
 	DownloadURL string `json:"download_url"`
 	UDPTarget   string `json:"udp_target"`
+	UDPMode     string `json:"udp_mode"`
 
 	IntervalSeconds int `json:"interval_seconds"`
 	Repeats         int `json:"repeats"`

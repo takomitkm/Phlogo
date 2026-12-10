@@ -394,6 +394,110 @@ func (UDPMacro) Execute(ctx context.Context, in measurement.MacroInput) (measure
 	return out, nil
 }
 
+// UDPBurstMacro sends repeated UDP request/response probes through one path and
+// returns the per-probe loss sequence plus latency/jitter summaries. It never
+// fabricates a response; a timeout is recorded as a lost probe.
+type UDPBurstMacro struct{}
+
+func (UDPBurstMacro) ID() string { return "udp_burst" }
+
+func (UDPBurstMacro) Execute(ctx context.Context, in measurement.MacroInput) (measurement.MacroOutput, error) {
+	out := measurement.MacroOutput{Values: map[string]any{}, Errors: map[string]string{}}
+	target, _ := in.Params["udp_target"].(string)
+	if target == "" {
+		return out, errors.New("netmacro: udp_target is required")
+	}
+	if in.Guard != nil {
+		host, _, err := net.SplitHostPort(target)
+		if err == nil {
+			if _, err := in.Guard.Resolve(ctx, host); err != nil {
+				out.Errors["udp.guard"] = err.Error()
+				return out, nil
+			}
+		}
+	}
+	repeats := intFrom(in.Params, "udp_repeats", 5)
+	if repeats < 1 {
+		repeats = 1
+	}
+	if repeats > 20 {
+		repeats = 20
+	}
+	timeout := time.Duration(intFrom(in.Params, "udp_timeout_ms", 1500)) * time.Millisecond
+	if timeout <= 0 {
+		timeout = 1500 * time.Millisecond
+	}
+	lost := make([]bool, 0, repeats)
+	rtts := make([]float64, 0, repeats)
+	payload := []byte("PHLOGOGNOSIS-UDP-BURST")
+	if mode, _ := in.Params["udp_mode"].(string); mode == "stun" {
+		payload = stunBindingRequest(randomTxID())
+	}
+	for i := 0; i < repeats; i++ {
+		if ctx.Err() != nil {
+			return out, ctx.Err()
+		}
+		conn, connected, err := packetConnFor(ctx, in, target)
+		if err != nil {
+			lost = append(lost, true)
+			continue
+		}
+		addr, err := net.ResolveUDPAddr("udp", target)
+		if err != nil {
+			_ = conn.Close()
+			out.Errors["udp.resolve"] = err.Error()
+			return out, nil
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(timeout))
+		start := time.Now()
+		buf := make([]byte, 2048)
+		var n int
+		if connected {
+			rw, ok := conn.(net.Conn)
+			if !ok {
+				_ = conn.Close()
+				out.Errors["udp.connect"] = "netmacro: connected packet dialer does not implement net.Conn"
+				return out, nil
+			}
+			if _, err = rw.Write(payload); err == nil {
+				n, err = rw.Read(buf)
+			}
+		} else {
+			if _, err = conn.WriteTo(payload, addr); err == nil {
+				n, _, err = conn.ReadFrom(buf)
+			}
+		}
+		_ = conn.Close()
+		if err != nil || n == 0 {
+			lost = append(lost, true)
+			continue
+		}
+		lost = append(lost, false)
+		rtts = append(rtts, msSince(start, time.Now()))
+	}
+	if len(lost) == 0 {
+		return out, errors.New("netmacro: no UDP burst probe executed")
+	}
+	lostCount := 0
+	for _, l := range lost {
+		if l {
+			lostCount++
+		}
+	}
+	out.Values["udp.loss_sequence"] = append([]bool(nil), lost...)
+	out.Values["udp.loss_rate"] = float64(lostCount) / float64(len(lost))
+	if len(rtts) > 0 {
+		rttStats := stats(rtts)
+		out.Values["udp.rtt.avg_ms"] = rttStats.avg()
+		out.Values["udp.rtt.p50_ms"] = rttStats.percentile(0.50)
+		out.Values["udp.rtt.p95_ms"] = rttStats.percentile(0.95)
+		out.Values["udp.rtt.max_ms"] = rttStats.max()
+		out.Values["udp.rtt.jitter_ms"] = jitter(rtts)
+		out.Values["udp.rtt.samples_ms"] = append([]float64(nil), rtts...)
+	}
+	return out, nil
+}
+
 // GeoIPMacro wraps a replaceable provider function. Failure never marks the node
 // unhealthy; it is an independent measurement error.
 type GeoIPMacro struct {

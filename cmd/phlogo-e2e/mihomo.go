@@ -18,6 +18,7 @@ import (
 
 	"github.com/takomitkm/PhlogoGnosis/domain"
 	"github.com/takomitkm/PhlogoGnosis/engine"
+	"github.com/takomitkm/PhlogoGnosis/internal/socks"
 )
 
 type proxyInfo struct {
@@ -219,7 +220,7 @@ func (h *mihomoHost) Identity() engine.Identity {
 
 func (h *mihomoHost) Capabilities() engine.Capabilities {
 	return engine.Capabilities{
-		engine.CapPathCatalog: true, engine.CapPathStreamDial: true,
+		engine.CapPathCatalog: true, engine.CapPathStreamDial: true, engine.CapPathPacketDial: true,
 	}
 }
 
@@ -255,8 +256,22 @@ func (h *mihomoHost) DialStream(ctx context.Context, pathID domain.PathID, netwo
 	return conn, nil
 }
 
-func (h *mihomoHost) DialPacket(context.Context, domain.PathID, string, string) (net.PacketConn, error) {
-	return nil, engine.ErrCapabilityUnsupported
+func (h *mihomoHost) DialPacket(ctx context.Context, pathID domain.PathID, network, address string) (net.PacketConn, error) {
+	node, ok := h.byID[pathID]
+	if !ok {
+		return nil, fmt.Errorf("unknown path %s", pathID)
+	}
+	h.mu.Lock()
+	if err := h.api.Select(ctx, h.group, node); err != nil {
+		h.mu.Unlock()
+		return nil, err
+	}
+	conn, err := socks.DialPacket(ctx, h.socks, address, h.user, h.pass, h.timeout)
+	h.mu.Unlock()
+	if err != nil {
+		return nil, fmt.Errorf("socks5 udp through %q: %w", node, err)
+	}
+	return conn, nil
 }
 
 // dialSOCKS5 implements the client side of SOCKS5 CONNECT.

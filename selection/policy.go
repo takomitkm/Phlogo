@@ -244,13 +244,14 @@ func BuiltinPolicies() []WorkloadPolicy {
 			Constraints: []Constraint{
 				{Kind: ConstraintPresent, Metric: "udp.reachable"},
 				{Kind: ConstraintMin, Metric: "udp.reachable", Value: 1},
+				{Kind: ConstraintMax, Metric: "udp.loss_rate", Value: 0.02},
 			},
 			RankKeys: []RankKey{
-				{Metric: "loss.burst_max", Direction: LowerIsBetter, Aggregation: AggMax},
-				{Metric: "udp.rtt_ms", Direction: LowerIsBetter, Aggregation: AggP95},
-				{Metric: "rtt.jitter_ms", Direction: LowerIsBetter, Aggregation: AggMean},
+				{Metric: "udp.loss.burst_max", Direction: LowerIsBetter, Aggregation: AggMax},
+				{Metric: "udp.rtt.p95_ms", Direction: LowerIsBetter, Aggregation: AggP95},
+				{Metric: "udp.rtt.jitter_ms", Direction: LowerIsBetter, Aggregation: AggMean},
 			},
-			WeightMetric: "udp.rtt_ms", WeightDirection: LowerIsBetter,
+			WeightMetric: "udp.rtt.p50_ms", WeightDirection: LowerIsBetter,
 		},
 		{
 			ID: "voice-v1", Workload: domain.WorkloadVoice, TopN: 3,

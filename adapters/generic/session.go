@@ -136,7 +136,11 @@ func (s *Session) Observe(run measurement.RunResult) {
 		prov := res.Provenance
 		prov.MeasurementType = res.MatrixID
 		if res.MatrixID == "TEST_PING_LOSS_SEQUENCE" {
-			s.observeBurstLoss(pathID, res, prov)
+			s.observeBurstLoss(pathID, res, prov, selection.MetricLossBurstCount, selection.MetricLossBurstMax, selection.MetricLossBurstMean)
+			continue
+		}
+		if res.MatrixID == "UDP_LOSS_SEQUENCE" {
+			s.observeBurstLoss(pathID, res, prov, selection.MetricUDPBurstCount, selection.MetricUDPBurstMax, selection.MetricUDPBurstMean)
 			continue
 		}
 		metric, ok := DecisionMetric(res.MatrixID)
@@ -182,12 +186,34 @@ func (s *Session) Observe(run measurement.RunResult) {
 			}
 			s.series[pathID][selection.MetricReachability] = appendBounded(s.series[pathID][selection.MetricReachability], o2, 256)
 		}
+		if res.MatrixID == "UDP_LOSS_RATE" {
+			reachable := 1.0
+			state := domain.MetricMeasured
+			switch {
+			case res.State.HasValue() && value != nil && *value >= 1:
+				reachable = 0
+			case res.State == domain.MetricFailed || res.State == domain.MetricUnsupported:
+				reachable = 0
+				state = res.State
+			case !res.State.HasValue():
+				state = res.State
+				reachable = 0
+			}
+			o2 := domain.Observation{
+				Metric: selection.MetricUDPReachable, State: state, Timestamp: o.Timestamp,
+				Confidence: o.Confidence, ValidUntil: o.ValidUntil, Provenance: prov,
+			}
+			if state.HasValue() {
+				o2.Value = &reachable
+			}
+			s.series[pathID][selection.MetricUDPReachable] = appendBounded(s.series[pathID][selection.MetricUDPReachable], o2, 256)
+		}
 	}
 }
 
 // observeBurstLoss turns a per-probe loss sequence into RFC 3611-style burst
 // observations. A missing or unsupported sequence produces no synthetic zeros.
-func (s *Session) observeBurstLoss(pathID domain.PathID, res measurement.MatrixResult, prov domain.Provenance) {
+func (s *Session) observeBurstLoss(pathID domain.PathID, res measurement.MatrixResult, prov domain.Provenance, countMetric, maxMetric, meanMetric string) {
 	if !res.State.HasValue() {
 		return
 	}
@@ -204,9 +230,9 @@ func (s *Session) observeBurstLoss(pathID domain.PathID, res measurement.MatrixR
 			Timestamp: ts, Confidence: res.Confidence, ValidUntil: res.ValidUntil, Provenance: prov,
 		}, 256)
 	}
-	appendObs(selection.MetricLossBurstCount, float64(burst.Bursts))
-	appendObs(selection.MetricLossBurstMax, float64(burst.LongestBurst))
-	appendObs(selection.MetricLossBurstMean, burst.MeanBurstLength)
+	appendObs(countMetric, float64(burst.Bursts))
+	appendObs(maxMetric, float64(burst.LongestBurst))
+	appendObs(meanMetric, burst.MeanBurstLength)
 }
 
 // IngestPassive records host-observed business telemetry. Passive samples are
@@ -604,6 +630,14 @@ func DecisionMetric(matrixID string) (string, bool) {
 		return selection.MetricUDPReachable, true
 	case "UDP_RTT":
 		return selection.MetricUDPRTT, true
+	case "UDP_LOSS_RATE":
+		return selection.MetricUDPLossRate, true
+	case "UDP_RTT_P50":
+		return selection.MetricUDPRTTp50, true
+	case "UDP_RTT_P95":
+		return selection.MetricUDPRTTp95, true
+	case "UDP_JITTER":
+		return selection.MetricUDPJitter, true
 	}
 	return "", false
 }

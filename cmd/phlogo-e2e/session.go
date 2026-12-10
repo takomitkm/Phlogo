@@ -61,6 +61,16 @@ func measurementParams(o options) ([]string, map[string]any) {
 		params["max_bytes"] = 256 * 1024
 		params["max_duration_ms"] = 4000
 	}
+	if o.udpTarget != "" {
+		matrices = append(matrices, "UDP_CONNECTIVITY", "UDP_RTT", "UDP_LOSS_SEQUENCE", "UDP_LOSS_RATE",
+			"UDP_RTT_P50", "UDP_RTT_P95", "UDP_JITTER")
+		params["udp_target"] = o.udpTarget
+		params["udp_repeats"] = o.repeats
+		params["udp_timeout_ms"] = int(o.timeout / time.Millisecond)
+		if o.udpMode != "" {
+			params["udp_mode"] = o.udpMode
+		}
+	}
 	return matrices, params
 }
 
