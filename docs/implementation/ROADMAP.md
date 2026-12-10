@@ -186,7 +186,9 @@ kernel-level network emulation.
 
 ## 2. DEFER list with trigger conditions
 
-None of the items below is implemented. They are ordered by the dependency that
+Rows below where the embedded part is now implemented carry an explicit note;
+the remaining deferred part (privileged host capability, real deployment or
+orchestration) is still not implemented. They are ordered by the dependency that
 would have to exist first.
 
 | Deferred item | Current state / reason | Trigger to start |
