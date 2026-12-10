@@ -134,7 +134,7 @@
 | # | 验收项 | 结果 | 证据 |
 |---|---|---|---|
 | 1 | workspace 可解析 | ✅ 通过 | `cargo metadata --no-deps`（本地，8 packages） |
-| 2 | 全 workspace 编译 | ✅ 通过 | GitHub Actions run `48517835993`（`cargo check --workspace`） |
+| 2 | 全 workspace 编译 | ✅ 通过 | GitHub Actions run `48519016395`（commit `3368c0a`，`cargo check --workspace`） |
 | 3 | 全 workspace 测试 | ✅ 通过 | 同上 `cargo test --workspace`（86 个测试属性） |
 | 4 | Lint 干净 | ✅ 通过 | 同上 `cargo clippy --workspace --all-targets -- -D warnings` |
 | 5 | CI 无失效路径 | ✅ 通过 | `rg -n 'apps/curse|apps/worker|crates/(distribution|registry|lifecycle|database)|web/|migrations/' .github/` → no matches |
@@ -154,7 +154,7 @@
 - **本地未运行** `cargo check` / `cargo test` / `cargo clippy`：按用户本次明确指令“重量级验证在 GitHub Actions，本机只做语言检查”；本机只跑 `cargo metadata --no-deps` 与 `cargo fmt --all -- --check`。
 - **CI 中间失败**：
   - `batch-4`、`batch-5`、`batch-6` 的 `trim-verify` 运行失败（`48514139161`、`48514261853`、`48514879954`）：`crates/vproxy-adapter/src/uri.rs:778,830` 仍 `use distribution::uri::uri_from_clash`，而 `distribution` 已在 batch-4 删除。
-  - 修复：batch-10 `bfc8421` 删除这两条 builder-roundtrip 测试（其对象已不存在），并在文件内注释说明；之后 `48516309063`（batch-10）和 `48516783326`（c11f174）均成功，最终 `48517835993`（0909a5c）成功。
+  - 修复：batch-10 `bfc8421` 删除这两条 builder-roundtrip 测试（其对象已不存在），并在文件内注释说明；之后 `48516309063`（batch-10）、`48516783326`（c11f174）、`48517835993`（0909a5c）均成功，最终 `48519016395`（3368c0a）成功。
 - **旧 CI 基线失败**（archive 保留，不在新 main gate）：`cargo deny` 因 `serde_json` 的 RUSTSEC-2026-0649/0650/0659 失败；`24dcf50` 的 `two-db backup -> isolated restore proof` 也失败。新 `trim-verify` 未包含 cargo-deny；如需恢复 advisory gate，应先升级 `serde_json` 并确认 advisory。
 - **未运行**：`cargo deny`、旧 docker/web/subscription-loop/backup-restore 等旧产品 job（已随旧 CI 删除，archive 可查）。
 
