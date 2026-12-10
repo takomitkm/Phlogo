@@ -119,7 +119,10 @@ func Search(ctx context.Context, cfg Config, probe func(ctx context.Context, pay
 	case res.TooBig:
 		ceiling = cfg.MaxPayload
 		if res.NextHopMTU > 0 {
-			next := res.NextHopMTU - OverheadForTarget(cfg)
+			// NextHopMTU is the largest packet size that still passes, so the
+			// largest allowed payload is NextHopMTU-overhead. Keep ceiling as an
+			// exclusive "known bad" bound: one byte above that payload.
+			next := res.NextHopMTU - OverheadForTarget(cfg) + 1
 			if next < ceiling {
 				ceiling = next
 			}
@@ -146,7 +149,7 @@ func Search(ctx context.Context, cfg Config, probe func(ctx context.Context, pay
 			floor = mid
 		case res.TooBig:
 			if res.NextHopMTU > 0 {
-				if next := res.NextHopMTU - OverheadForTarget(cfg); next < ceiling {
+				if next := res.NextHopMTU - OverheadForTarget(cfg) + 1; next < ceiling {
 					ceiling = next
 				}
 			} else {
