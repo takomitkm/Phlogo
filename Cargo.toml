@@ -3,7 +3,6 @@ resolver = "2"
 members = [
     "crates/domain",
     "crates/payload-crypto",
-    "crates/database",
     "crates/fetch",
     "crates/vproxy-adapter",
     "crates/checker-miaospeed",
