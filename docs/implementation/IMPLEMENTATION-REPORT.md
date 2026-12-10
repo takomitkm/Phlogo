@@ -362,6 +362,33 @@ migrated.
   exit `23.237.50.28`). Nodes without UDP metrics were excluded explicitly. An
   earlier run selected node-05 (`23.237.50.27`), so the UDP pool is consistent.
 
+## 24. Plan completion status
+
+The execution plan's Phase 0–6 deliverables are present: path domain model,
+engine contract, Matrix/Macro measurement, scheduler, storage, scoring/selection,
+config/observability/security, generic/standalone adapters, demo, tests,
+benchmarks and documentation. The later user goal (real-core validation and
+replacement of native selection) added the production agents.
+
+V1 capability status:
+
+| Capability | Status |
+|---|---|
+| V1-1 local path measurement with metadata | Complete (active HTTP/TCP/UDP/STUN; unknown ≠ zero) |
+| V1-2 PathTemplate/PathInstance/Observation | Complete |
+| V1-3 workload policies (`game_udp`, `voice_video`, `web`, `streaming`, `download`, …) | Complete; unit-tested different recommendations |
+| V1-4 anti-flap (relative hysteresis, dwell, failure decay, recovery, confidence) | Complete; unit tests |
+| V1-5 local interface | Agent-scoped loopback HTTP API: health/paths/recommend/observe |
+| V1-6 Mihomo integration | Complete and school-tested; sing-box/Xray also tested |
+| V1-7 resource/security limits | Complete (budgets, target guard, Bearer token, no TLS skip) |
+
+Explicit remaining DEFER items (not falsely claimed as implemented): netem
+kernel scenarios, QUIC handshake probing, ICMP/path-MTU discovery, IPv6 STUN/NAT
+classification, a shared multi-consumer daemon/UDS, multi-hop orchestration,
+connection migration/MPTCP, Pareto/ML selection, PQC/WASM and a mobile low-power
+profile. None of these changes the tested selection replacement for the three
+target cores.
+
 ## Acceptance matrix
 
 | # | Result | Evidence |
