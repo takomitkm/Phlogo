@@ -9,12 +9,13 @@
 - Execution window: 2026-12-10 – 2026-12-11 (Asia/Shanghai).
 - Execution model: one serial agent; no concurrent writers.
 - Baseline commit: `f183754` (docs upload). Code was cloned at `a3f7b8f`.
-- Functional end commit: `b046512` (real-proxy E2E harness and Actions build);
-  documentation tip at the time of writing: `940eeca`. Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
-  `a9401bd` (unified PhlogoGnosis rename), `b046512` (E2E). All pushes were
-  fast-forwards. CI run `48597695348` (rename) and `48601815284` (final tip) passed;
-  E2E build run `48601816561` succeeded and produced the artifact used on the
-  school machine; documentation CI run `48604707996` also passed.
+- Functional end commit: `8254760` (Mihomo + sing-box real-proxy E2E harness and
+  Actions bundle); documentation tip at the time of writing: `940eeca`.
+  Functional landmarks: `2946644` (core), `8fe3d71` (adapters/demo), `9ca3c9b` (docs),
+  `a9401bd` (unified PhlogoGnosis rename), `b046512` (Mihomo E2E), `8254760`
+  (sing-box E2E). All pushes were fast-forwards. CI runs `48608662642` (Go verify)
+  and `48608664538` (E2E build) passed on `8254760`; earlier runs `48597695348`,
+  `48601815284`, `48601816561`, `48604707996` also passed.
 - Machine: AMD Ryzen 7 8845HS, 16 logical processors, 20 GiB available,
   go1.26.8 linux/amd64 in WSL2; non-root, no `tc`.
 - Package count: 19 (`go list ./... | wc -l`), including `cmd/phlogo-e2e`.
@@ -228,8 +229,8 @@ go build ./...        → exit 0
 go test ./...         → 18 packages, all ok
 go test -race ./...   → all ok, no DATA RACE
 GitHub Actions runs 48594004435 (pre-rename), 48597695348 (rename),
-48601815284 (E2E code) and 48604707996 (documentation tip) → success
-(gofmt/vet/build/test/race/adapter/golden/bench/fuzz).
+48601815284 (E2E code), 48604707996 (docs) and 48608662642 (sing-box E2E code) →
+success (gofmt/vet/build/test/race/adapter/golden/bench/fuzz).
 E2E build run 48601816561 → success (linux/windows binaries + bundled Mihomo).
 ```
 
@@ -295,7 +296,7 @@ minimal future daemon HTTP surface is sketched in
 
 ## 22. Real proxy end-to-end validation
 
-**已完整实现并验证** for Mihomo on the school machine
+**已完整实现并验证** for Mihomo and sing-box on the school machine
 (`docs/implementation/E2E-REAL-PROXY.md`).
 
 `cmd/phlogo-e2e` derives an isolated minimal Mihomo config from a real YAML,
@@ -311,16 +312,22 @@ Observed: 6 real nodes; direct egress `183.11.219.30`; proxy exits
 `16.163.165.218`, `16.163.203.181`; recommendation node-01 (lowest p50 365.1 ms)
 under `general-vpn-v1`; original selection restored.
 
-**尚未实现**: other cores (sing-box/Xray) were not tested. The old Sub-Store
-conversion sidecar (`deploy/substore-sidecar` at commit `44341ec`) is documented
-as the conversion path; its output is per-node lines and requires full config
-assembly plus a static per-path SOCKS host, which is not implemented.
+sing-box was tested through the old conversion tool: the sidecar at commit
+`44341ec` converted the same real YAML, `-build-singbox` emitted six SOCKS inbounds
+with per-inbound route rules, and the school run (tool `8254760`, sing-box
+v1.14.8) measured six paths. Direct egress `183.11.219.30`; proxy exits
+`85.234.83.209`, `95.85.94.15`, `85.234.83.223`, `18.162.160.64`,
+`16.163.165.218`, `16.163.203.181`; recommendation node-02 (p50 372.0 ms).
+
+**尚未实现**: Xray was not tested. The sidecar's `v2ray` target emits URI lines,
+which would require a separate full Xray config assembly; the static SOCKS host
+needed for any per-node core is implemented.
 
 ## Acceptance matrix
 
 | # | Result | Evidence |
 |---|---|---|
-| A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosisGnosis.git |
+| A-01 remote recorded | Pass | `git remote -v` = https://github.com/takomitkm/PhlogoGnosis.git |
 | A-02 archive unchanged | Pass | archive = `24dcf50`, not touched |
 | A-03 changes only on main | Pass | all work on `main` |
 | A-04 no force push | Pass | single fast-forward docs push (`a3f7b8f..f183754`) |
@@ -355,7 +362,7 @@ assembly plus a static per-path SOCKS host, which is not implemented.
 | A-33 deviations complete | Pass | §Deviations |
 | A-34 locks/backups | N/A with deviation D-006 | single owner recorded in `$PHLOGO_WORK/locks/OWNERS.tsv`; no concurrent writers; git baseline used for recovery |
 | A-35 real proxy E2E | Pass (Mihomo) | Actions-built `b046512` + Mihomo v1.19.34 on `WIN11-HV1`; 6 real nodes, distinct exits, recommendation; raw evidence in `$PHLOGO_WORK/evidence/e2e-school-actions-*.log/json` |
-| A-36 other cores | Not performed | sing-box/Xray not tested; conversion tool identified and documented |
+| A-36 other cores | Pass for sing-box | sing-box v1.14.8 via old Sub-Store sidecar (tool `8254760`), six real nodes and distinct exits; Xray not tested |
 
 ## Deviations (full ledger: `$PHLOGO_WORK/deviations.md`)
 

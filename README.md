@@ -74,12 +74,12 @@ selection and never touches a running user instance.
 go run ./cmd/phlogo-e2e -spawn ./mihomo -config /path/to/real-mihomo.yaml   -group <selector-group> -nodes 6 -workload general_vpn   -url https://www.gstatic.com/generate_204 -out evidence.json
 ```
 
-GitHub Actions builds Linux/Windows binaries plus a matching Mihomo release
-(`.github/workflows/e2e-build.yml`). A school-machine run through the user's real
-Mihomo config is recorded in
-[E2E-REAL-PROXY.md](docs/implementation/E2E-REAL-PROXY.md): six real nodes, seven
-distinct public exits including the direct baseline, and a lowest-RTT
-recommendation.
+GitHub Actions builds Linux/Windows binaries plus matching Mihomo and sing-box
+releases (`.github/workflows/e2e-build.yml`). School-machine runs through the
+user's real Mihomo config are recorded in
+[E2E-REAL-PROXY.md](docs/implementation/E2E-REAL-PROXY.md): Mihomo and sing-box
+(converted with the old Sub-Store sidecar), six real nodes each, distinct public
+exits versus direct egress, and lowest-RTT recommendations.
 
 ## Status and scope
 

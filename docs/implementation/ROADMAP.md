@@ -137,9 +137,11 @@ bundled Mihomo v1.19.34: six real nodes, direct egress `183.11.219.30`, six dist
 proxy exits, and a lowest-p50 recommendation. Details are in
 `docs/implementation/E2E-REAL-PROXY.md`.
 
-Other cores are not tested: the old Sub-Store sidecar conversion tool is recorded
-there as the path to convert the real YAML for sing-box/Xray, but its output is
-per-node lines requiring full config assembly, which is not implemented.
+sing-box was also tested: the old Sub-Store sidecar (commit `44341ec`) converted
+the same real YAML, `-build-singbox` wrapped the outbounds into a runnable config
+with one SOCKS inbound per node, and the school machine measured six sing-box
+paths (tool `8254760`, sing-box v1.14.8). Xray is still untested; the sidecar's
+`v2ray` target outputs URI lines and would need separate full-config assembly.
 
 ### 1.5 Demonstrated behavior (real run, not a claim)
 
@@ -174,7 +176,7 @@ would have to exist first.
 
 | Deferred item | Current state / reason | Trigger to start |
 |---|---|---|
-| Mihomo / Xray / sing-box adapters | Core has no engine import by design. `cmd/phlogo-e2e` validates real Mihomo paths with the user's config, but it is a test harness, not a production adapter. Only `adapters/generic` (host-neutral) and `adapters/standalone` (direct reference) exist. Credentials and engine config never enter Core. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
+| Mihomo / Xray / sing-box adapters | Core has no engine import by design. `cmd/phlogo-e2e` validates real Mihomo and sing-box paths with the user's config, but it is a test harness, not a production adapter. Only `adapters/generic` (host-neutral) and `adapters/standalone` (direct reference) exist. Credentials and engine config never enter Core. | A real engine exposes path catalog + path-aware dialers, and a host can keep credential handling outside Core. Requires an adapter contract test proving traffic traverses the requested path, not a fallback. |
 | Local daemon + IPC | Core is an embedded library. No process, socket, HTTP server or IPC surface exists. | More than one local consumer needs a shared selection, or the host requires process isolation. The minimal HTTP surface in §3 is the starting point; fail-open is mandatory. |
 | Automated netem scenarios | The execution environment is WSL2 non-root and has no `tc`; no kernel-level impairment is scripted. Current tests use local HTTP servers with server-side delay/drop and loopback direct paths. | A Linux runner with root (or a network namespace helper) and `tc` is available in CI, and the scenario can be made deterministic and bounded. Keep the current local-server tests as the fast layer. |
 | QUIC handshake probing | Transport is currently a coarse host-neutral label; probe paths are TCP/HTTP and UDP. No QUIC handshake, 0-RTT or migration probing exists. | A host exposes a QUIC path dialer and handshake metadata, and the product needs handshake-level metrics rather than HTTP RTT. |

@@ -1,7 +1,7 @@
 # Real Proxy End-to-End Validation
 
-> 状态：当前实现（Mihomo 实测完成；其他核尚未实测）
-> 证据基准：2026-12-11；学校机器 `WIN11-HV1`；Actions 构建提交 `b046512`，Mihomo v1.19.34
+> 状态：当前实现（Mihomo 与 sing-box 实测完成；Xray 尚未实测）
+> 证据基准：2026-12-11；学校机器 `WIN11-HV1`；Actions 构建提交 `b046512`（Mihomo）与 `8254760`（sing-box），Mihomo v1.19.34 / sing-box v1.14.8
 
 ## 1. 目标与边界
 
@@ -26,6 +26,8 @@ It is deliberately a **host validation harness**, not a production adapter:
 | Host | School machine `WIN11-HV1`, Windows 11, AMD64 |
 | Access | SSH as `YiZhidi` through the existing reverse tunnel (`school-guest`) |
 | Mihomo | v1.19.34 (downloaded and bundled by the Actions workflow) |
+| sing-box | v1.14.8 (same Actions bundle); config produced by the old Sub-Store sidecar |
+| Converter | Sub-Store sidecar `deploy/substore-sidecar` at commit `44341ec`, pinned bundle `cddcab9c…` (SHA-256 verified) |
 | Real config | User's Clash Verge runtime YAML: 48 inline proxies (3 informational pseudo-nodes + 45 real Vless/Hysteria2 nodes) and 3 groups |
 | Group | the largest non-`GLOBAL` Selector group (auto-detected) |
 | Probe | `https://www.gstatic.com/generate_204`, 3 repeats, 15 s per path |
@@ -96,72 +98,108 @@ Raw evidence (outside the repository):
 - `$PHLOGO_WORK/evidence/e2e-school-actions-run.log`
 - `$PHLOGO_WORK/evidence/e2e-school-evidence.json` (earlier local-build run)
 
-## 5. Repeat the run
+## 5. sing-box through the old conversion tool
+
+The old branch's conversion sidecar (`deploy/substore-sidecar` at commit
+`44341ec`) was restored from git history and run locally with its pinned upstream
+bundle (`cddcab9c…`, 503,527 bytes, SHA-256 verified). It accepts the real
+Clash/mihomo YAML and returns a sing-box `outbounds` document (48 outbounds:
+35 vless + 13 hysteria2, including the same three informational pseudo-nodes).
+
+`phlogo-e2e -build-singbox` selected six leaf outbounds, emitted six SOCKS
+inbounds with one `route` rule per inbound, added a `direct` final outbound and
+stripped the legacy `tls.certificate_sha256` field rejected by sing-box v1.14.8.
+The resulting config passes `sing-box check`.
+
+The school run used the Actions artifact (tool version `8254760`, sing-box
+v1.14.8 from the same bundle). Direct egress: `183.11.219.30`.
+
+| Path | p50 | p95 | jitter | loss | exit IP (masked) |
+|---|---|---|---|---|---|
+| node-01 | 558.3 ms | 1376.9 ms | 433.2 ms | 0.00 | 85.234.83.x |
+| node-02 | 372.0 ms | 516.6 ms | 79.5 ms | 0.00 | 95.85.94.x |
+| node-03 | 468.2 ms | 1022.8 ms | 631.6 ms | 0.00 | 85.234.83.x |
+| node-04 | 934.3 ms | 1188.7 ms | 153.4 ms | 0.00 | 18.162.160.x |
+| node-05 | 908.7 ms | 961.3 ms | 44.5 ms | 0.00 | 16.163.165.x |
+| node-06 | 924.8 ms | 1237.9 ms | 157.6 ms | 0.00 | 16.163.203.x |
+
+Recommendation: **node-02**, policy `general-vpn-v1`, confidence 1.00. Ranked
+weights: node-02 0.272, node-03 0.216, node-01 0.182, node-05 0.112, node-06
+0.110, node-04 0.108. No exclusions, no loss.
+
+The proxy exits overlap the Mihomo run where the same real nodes were selected
+(same subscription), and differ from the direct school egress; node-04's exit
+changed between runs, which is expected for a rotating provider pool.
+
+Raw evidence (outside the repository):
+`$PHLOGO_WORK/evidence/e2e-school-singbox-evidence.json` and
+`$PHLOGO_WORK/evidence/e2e-school-singbox-run.log`.
+
+## 6. Repeat both runs
+
+Mihomo (Actions artifact + bundled Mihomo, auto-detected Selector):
 
 ```bash
-# 1. Build the harness and bundle Mihomo in GitHub Actions
 gh workflow run e2e-build.yml
 gh run watch <run-id> --exit-status
 gh run download <run-id> -D e2e-bundle
-
-# 2. Copy to the school machine (config is supplied separately; never commit it)
 scp e2e-bundle/phlogo-e2e-bundle/* school-guest:D:/yzd/phlogo-e2e/
-
-# 3. Run (the script uses absolute paths; auto-detects the Selector group)
-ssh school-guest "cmd /c D:\\yzd\\phlogo-e2e\\run-e2e.cmd"
-
-# 4. Fetch evidence
-scp school-guest:D:/yzd/phlogo-e2e/evidence.json ./evidence.json
+scp real-mihomo.yaml school-guest:D:/yzd/phlogo-e2e/config/mihomo-real.yaml
+ssh school-guest "cmd /c D:\yzd\phlogo-e2e\run-e2e.cmd"
+scp school-guest:D:/yzd/phlogo-e2e/evidence.json ./evidence-mihomo.json
 ```
 
-`run-e2e.cmd` is a two-line wrapper around:
+sing-box (converter output + static map):
 
-```text
-phlogo-e2e.exe -spawn mihomo.exe -config config\mihomo-real.yaml -workdir run \
-  -nodes 6 -workload general_vpn -url https://www.gstatic.com/generate_204 \
-  -out evidence.json -reveal-ips
+```bash
+# outside the repo: restore the old sidecar files from commit 44341ec and
+# install its five pinned Node dependencies; verify the bundle SHA-256
+node server.mjs   # SUBSTORE_PORT=13000
+curl -X POST --data-binary @real-mihomo.yaml   "http://127.0.0.1:13000/convert?target=singbox" -o singbox-outbounds.json
+
+phlogo-e2e -build-singbox singbox-outbounds.json -nodes 6   -out-config config.json -out-map map.json -core-label "sing-box v1.14.8"
+# copy the sing-box binary/license from the same Actions bundle, start it, then:
+phlogo-e2e -static map.json -workload general_vpn   -url https://www.gstatic.com/generate_204 -out evidence-singbox.json -reveal-ips
 ```
 
-## 6. What this proves and what it does not
+The credential-bearing configs and derived files are removed from the school
+machine after each run; only the tool/Mihomo binaries and a wrapper remain.
+
+## 7. What this proves and what it does not
 
 Proved:
 
-- Real sockets through real Mihomo nodes; per-path selection is effective.
-- Exit IPs differ from direct egress and across nodes.
-- Phlogo measures real latency/loss/jitter/throughput and ranks real paths.
-- An isolated derived config avoids touching the user's live instance and the
-  original selection is restored.
-- Credentials stay out of Core and out of the repository.
+- Real sockets through real Mihomo nodes and through sing-box nodes created from
+  the same real subscription via the old converter; both are end-to-end paths.
+- Exit IPs differ from direct school egress and across nodes; the proxy pool can
+  rotate an exit between runs.
+- Phlogo measures real latency/loss/jitter and ranks real paths under
+  `general-vpn-v1`.
+- An isolated derived Mihomo config avoids touching the user's live instance and
+  the original Selector is restored.
+- Credentials stay out of Core and out of the repository; the school-machine
+  copies were removed after validation.
 
 Not proved / not done:
 
-- Other proxy cores (sing-box, Xray) are **not** tested in this round.
+- Xray is **not** tested.
 - No kernel-level impairment (netem) on the school machine.
 - No long-running stability or battery measurement.
 - The school machine is a Windows host; results do not generalize to mobile.
 - The harness is not a production adapter; a production host must implement
   `generic.Host` and own its credential handling.
+- sing-box coverage depends on the converter's per-protocol filtering and the
+  legacy-field cleanup; it is not full sing-box feature coverage.
 
-## 7. Other cores and the old conversion tool
+## 8. Other cores
 
-The old branch used the Sub-Store conversion sidecar
-(`deploy/substore-sidecar/` at commit `44341ec`): a thin POST wrapper around
-`tbxark/sub-store-convert`'s bundle, accepting Clash/mihomo YAML and producing
-proxy lines for `singbox`, `v2ray`, `uri` and client-specific formats. It was
-validated on the same kind of real subscription.
+The old Sub-Store sidecar (`deploy/substore-sidecar` at commit `44341ec`) is the
+conversion tool referenced by the user. It is restored from git history, not
+committed as a runtime dependency:
 
-It is **not resurrected or executed in this round**:
-
-- Its output is proxy lines, not a complete sing-box/Xray config; a runnable
-  other-core test needs per-core inbound/outbound and routing assembly.
-- The current tree has no `deploy/` directory; the sidecar lives only in git
-  history (`git show 44341ec:deploy/substore-sidecar/README.md`).
-- Docker is unavailable on the school machine; Node 22 + pnpm are available, so
-  running the sidecar would be possible after restoring its bundle and
-  dependencies.
-
-If a future round tests sing-box/Xray, the expected path is: convert the real
-Mihomo YAML with that sidecar → wrap the produced outbounds into a full
-per-core config with one SOCKS inbound per node → reuse `cmd/phlogo-e2e`'s
-measurement/report layer with a static per-path SOCKS map. Until then, the
-Mihomo result above is the only real-proxy evidence.
+- Its bundle is pinned by commit and SHA-256 (503,527 bytes).
+- It emits proxy lines or a partial config, not a complete core config; the
+  `-build-singbox` mode wraps those outbounds into a runnable sing-box config with
+  one SOCKS inbound per node.
+- sing-box was tested this round; Xray remains untested because the `v2ray`
+  target outputs URI lines that would need a separate full Xray config assembly.

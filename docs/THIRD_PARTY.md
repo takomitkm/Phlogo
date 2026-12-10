@@ -23,7 +23,8 @@ Go 标准库（`net`、`net/http`、`net/http/httptrace`、`crypto/sha256`、`cr
 | sing-box / Mihomo / Xray | `docs/research/` 中的设计参考（含 Open PR / Discussion 引用）；未链接代码 | 本次未逐项核实（未链接，不产生分发义务） |
 | Tailscale netcheck | 设计参考；未链接代码 | 未核实（仅文档引用） |
 | Mihomo v1.19.34 | 仅用于真实代理 E2E 验证；由 `.github/workflows/e2e-build.yml` 下载并随测试 artifact 分发，未链接进 Core | GPL-3.0（上游项目；测试用途） |
-| Sub-Store / sub-store-convert | 旧分支旁挂转换工具（commit 44341ec），本轮未执行；仅文档引用 | AGPL-3.0（bundle vendor 了 Sub-Store） |
+| sing-box v1.14.8 | 真实代理 E2E 的第二个核；由 Actions workflow 下载并随测试 artifact 分发，未链接进 Core | GPL-3.0（上游 LICENSE 已核对） |
+| Sub-Store / sub-store-convert | 旧分支旁挂转换工具（commit 44341ec），本轮用于把真实 Mihomo YAML 转成 sing-box outbounds；未链接进 Core | AGPL-3.0（bundle vendor 了 Sub-Store） |
 
 调研材料本身以文档形式存放于 `docs/research/`，不参与编译。引用时保留其原始证据等级；`Open PR` / `Discussion-Issue` / `Marketing Claim` 不作为能力声明。
 
