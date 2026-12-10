@@ -50,7 +50,7 @@ without that capability yields `unsupported` without executing the macro.
   per-path); unused bytes are refunded on completion/cancel.
 - Upload per-second series is a single bucket (documented limit).
 
-## UDP / STUN (`udp_packet`)
+## UDP / STUN (`udp_packet`) and UDP burst (`udp_burst`)
 
 - Uses an unconnected `PacketConn` (legacy `DialPacket`) or an address-aware
   connected dialer (`DialPacketAddr`); sends/receives real packets.
@@ -61,6 +61,9 @@ without that capability yields `unsupported` without executing the macro.
   `stun.nat_type=unknown` plus `stun.nat_unknown_reason`.
 - A connected-only dialer cannot receive alternate-source responses, so NAT
   classification is explicitly unavailable rather than guessed.
+- `udp_burst` repeats a plain or STUN request (`udp_repeats`, default 5) and
+  returns `udp.loss_sequence`, `udp.loss_rate`, `udp.rtt.p50_ms`,
+  `udp.rtt.p95_ms` and `udp.rtt.jitter_ms`; each probe has its own timeout.
 
 ## GeoIP (`geoip`)
 

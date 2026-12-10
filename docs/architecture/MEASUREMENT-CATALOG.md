@@ -40,7 +40,7 @@ Download is a real HTTP body transfer with a byte cap; upload is a real HTTP POS
 with a capped payload. Per-second series comes from receive buckets (download) or
 a single upload window bucket.
 
-## UDP / STUN — `udp_packet` (packet)
+## UDP / STUN — `udp_packet` + `udp_burst` (packet)
 
 | Matrix | Unit | Meaning |
 |---|---|---|

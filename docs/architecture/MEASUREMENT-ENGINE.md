@@ -76,7 +76,7 @@ hidden. Per-second buckets are byte counts per wall-clock second (an approximati
 of bytes/s for the final partial second). Actual byte counts and duration are
 reported alongside the average.
 
-### UDP / STUN / NAT (`udp_packet`)
+### UDP / STUN / NAT (`udp_packet`) and UDP burst (`udp_burst`)
 
 - Real UDP request/response with RTT, response bytes and connectivity.
 - Optional STUN binding: parses XOR-MAPPED-ADDRESS and MAPPED-ADDRESS.
@@ -88,6 +88,9 @@ reported alongside the average.
 - A connected-only packet dialer cannot receive a response from an alternate
   address, so the macro refuses to guess: it records that NAT classification is
   unavailable for that path.
+- `udp_burst` repeats UDP/STUN requests through the same path and records a
+  per-probe loss sequence, loss rate, p50/p95 RTT and jitter. A timeout is a lost
+  probe, never a fabricated RTT.
 - UDP unreachable, UDP blocked, STUN unavailable and insufficient conditions are
   distinct states/reasons; none is reported as a NAT type.
 

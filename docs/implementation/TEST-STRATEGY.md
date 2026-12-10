@@ -1,7 +1,7 @@
 # Test Strategy
 
 > 状态：当前实现
-> 证据基准：working tree 2026-12-11（HEAD b046512ecf2eee5ce5609d7169ca9f2dc8c6627a）
+> 证据基准：working tree 2026-12-11（功能 tip `b486181`）
 
 This document describes the tests that exist in the working tree, what each
 category proves, and what is explicitly not tested. The test suite is ordinary
@@ -30,7 +30,7 @@ privilege is required for the default suite.
 | Path identity and lifecycle | `domain/path_test.go` | ID stable across renames (`TestPathIDStableAcrossRenames`); ID changes with target, entry/transport and constraints; multi-hop role order; duplicate hop rejection; snapshot diff; validation lifecycle; tampered structure rejection; target scope validation; observation state/value invariants; workload parsing. |
 | Node-era domain | `domain/domain_test.go`, `domain/fuzz_test.go` | Node identity ignores display name/ref and changes with connection attributes; `NodeID` stability; catalog diff; snapshot expiry; `FuzzComputeIdentity` smoke. |
 | Measurement execution and states | `measurement/state_test.go` | One run produces `measured`, `zero`, `failed`, `unknown` with provenance; unsupported capability skips the macro entirely; unsupported macro error maps to `unsupported`; budget acquire/release/window reset/disabled. |
-| Matrix/Macro behavior | `measurement/measurement_test.go` | Executor shares one macro execution across matrices; real HTTP request; speed download/upload; UDP + STUN; GeoIP/IP-stack; script arithmetic; default registry contains core matrices. |
+| Matrix/Macro behavior | `measurement/measurement_test.go` | Executor shares one macro execution across matrices; real HTTP request; speed download/upload; UDP + STUN; repeated UDP burst/loss sequence; GeoIP/IP-stack; script arithmetic; default registry contains core matrices. |
 | STUN / NAT classification | `measurement/netmacro/stun_test.go` | A fake STUN server with primary/alternate address and port classifies full cone and symmetric/port-dependent mapping; NAT type stays `unknown` without an alternate endpoint; unreachable server reports failure; classification requires an unconnected socket; HTTP macro does not follow redirects; speed macro enforces its byte cap. |
 | Script DSL hardening | `measurement/scriptmacro/runner_test.go` | Operator precedence; input access; step limit; output limit; nesting limit; calls and invalid names are rejected. |
 | Path decision engine | `selection/decision_test.go` | Workload policies choose different winners; hard constraints record exclusions and missing metrics; relative hysteresis, dwell, cooldown and confirmations; failure threshold and recovery threshold; cold start is provisional exploration; measured zero beats unknown; custom policy registration; `ewma-v1` profile does not affect ranking. |
@@ -39,7 +39,9 @@ privilege is required for the default suite.
 | Path scheduling | `scheduler/paths_test.go` | `SubmitPath` uses the per-path dialer and end-to-end provenance; generation mismatch is rejected; a heavy job does not starve a light job; job timeout cancels. |
 | Periodic scheduling | `scheduler/periodic_test.go` | Lazy probing skips fresh results and `Trigger` forces a run; idle suspension stops probing and `SetDemand(true)` resumes; `Close` stops loops and releases goroutines; submit after close is rejected. |
 | Node-era scheduling | `scheduler/scheduler_test.go` | A submitted node job runs, progresses and completes. |
-| Generic adapter | `adapters/generic/generic_test.go` | Path-specific dial routing with a host dial audit; unknown/malformed path rejected with no direct fallback; generation mismatch rejected; recommendation/apply/feedback persistence; removed path invalidated. |
+| Generic adapter | `adapters/generic/generic_test.go`, `session_extension_test.go` | Path-specific dial routing with a host dial audit; unknown/malformed path rejected with no direct fallback; generation mismatch rejected; recommendation/apply/feedback persistence; removed path invalidated; passive telemetry separation, burst-loss conversion, network/path-change consumers. |
+| SOCKS5 transport | `internal/socks/socks_test.go` | SOCKS5 UDP ASSOCIATE framing, connected PacketConn, echo round-trip; CONNECT is covered by E2E. |
+| Agent local API | `internal/agentapi/server_test.go` | Loopback/token enforcement, GET health, POST observe, method rejection. |
 | Standalone host | `adapters/standalone/host_test.go` | Two real loopback direct paths with local-IP binding; both receive traffic; the fast path wins and is recorded; config validation/load. |
 | Target security | `security/guard_test.go` | Default policy blocks loopback/private/link-local/CGNAT/metadata; denied CIDR wins over allow flags; demo policy allows loopback only; URL scheme/userinfo/port checks; DNS rebinding rejected; host/port allow lists; `DialContext` uses a validated IP. |
 | Config | `config/config_test.go` | Defaults and load; invalid config rejected; security policy conversion; invalid budget/decision values rejected. |
