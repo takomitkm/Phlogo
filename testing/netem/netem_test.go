@@ -107,7 +107,7 @@ func runTC(args ...string) (string, error) {
 }
 
 func addQdisc(args ...string) error {
-	cmdArgs := append([]string{"qdisc", "add", "dev", "lo", "root"}, args...)
+	cmdArgs := append([]string{"qdisc", "add", "dev", "lo", "root", "netem"}, args...)
 	out, err := runTC(cmdArgs...)
 	if err != nil {
 		return fmt.Errorf("tc %s: %w: %s", strings.Join(cmdArgs, " "), err, out)

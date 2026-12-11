@@ -31,7 +31,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          sudo -E env "PATH=$PATH" go test -count=1 -tags netem -v ./testing/netem/... 2>&1 | tee netem-run.log
+          sudo env "PATH=$PATH" go test -count=1 -tags netem -v ./testing/netem/... 2>&1 | tee netem-run.log
       - name: upload netem log
         if: always()
         uses: actions/upload-artifact@v4
