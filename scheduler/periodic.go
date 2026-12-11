@@ -73,7 +73,7 @@ func (s *Scheduler) SchedulePeriodic(ctx context.Context, spec PeriodicSpec) (fu
 }
 
 func (s *Scheduler) periodicLoop(ctx context.Context, spec PeriodicSpec, trigger <-chan struct{}) {
-	interval := spec.Interval
+	interval := s.effectiveInterval(spec)
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	force := false
@@ -94,6 +94,7 @@ func (s *Scheduler) periodicLoop(ctx context.Context, spec PeriodicSpec, trigger
 		case <-timer.C:
 		}
 		if !force && s.shouldSkip(spec) {
+			interval = s.effectiveInterval(spec)
 			timer.Reset(interval)
 			continue
 		}
@@ -113,7 +114,7 @@ func (s *Scheduler) periodicLoop(ctx context.Context, spec PeriodicSpec, trigger
 				interval = spec.MaxInterval
 			}
 		} else {
-			interval = spec.Interval
+			interval = s.effectiveInterval(spec)
 		}
 		if interval < spec.MinInterval {
 			interval = spec.MinInterval
@@ -124,6 +125,9 @@ func (s *Scheduler) periodicLoop(ctx context.Context, spec PeriodicSpec, trigger
 
 func (s *Scheduler) shouldSkip(spec PeriodicSpec) bool {
 	now := s.now()
+	if s.powerPolicy().Suspend {
+		return true
+	}
 	if spec.IdleTimeout > 0 && !s.demand.Load() {
 		last := s.lastDemandChange.Load()
 		if last != 0 && now.Sub(time.Unix(0, last)) >= spec.IdleTimeout {
@@ -134,11 +138,22 @@ func (s *Scheduler) shouldSkip(spec PeriodicSpec) bool {
 		s.mu.Lock()
 		res, ok := s.results[spec.Job.ID]
 		s.mu.Unlock()
-		if ok && res.Status == StatusSucceeded && now.Sub(res.Run.StartedAt) < spec.FreshFor {
+		if ok && res.Status == StatusSucceeded && now.Sub(res.Run.StartedAt) < s.scaledFreshFor(spec.FreshFor) {
 			return true
 		}
 	}
 	return false
+}
+
+// scaledFreshFor extends the lazy-probing freshness window under low-power
+// profiles. It never shortens the caller's window.
+func (s *Scheduler) scaledFreshFor(base time.Duration) time.Duration {
+	policy := s.powerPolicy()
+	scaled := time.Duration(float64(base) * policy.FreshForMultiplier)
+	if scaled < base {
+		return base
+	}
+	return scaled
 }
 
 // Trigger requests an immediate periodic run, bypassing lazy and idle gates for

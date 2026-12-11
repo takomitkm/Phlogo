@@ -95,9 +95,15 @@ final recommendation is applied to the live selection. See
 - No proxy configuration parser, no MiaoSpeed WebSocket protocol, no admin API, no
   PostgreSQL/Redis/message queue, no shared daemon (the agents expose a loopback
   API only).
-- IPv6 STUN classification, QUIC handshake probing, ICMP/path-MTU discovery,
-  multi-hop orchestration, connection migration, MPTCP and a script sandbox are
-  explicitly deferred; see [ROADMAP](docs/implementation/ROADMAP.md).
+- IPv6 STUN classification reports `ipv4`/`ipv6`, `no_nat`/`nat66`/`unknown` and
+  never guesses without an alternate endpoint; deployment evidence is in
+  `docs/evidence/04/`. QUIC handshake probing consumes a host-injected
+  `PathQUICDialer` (no quic-go dependency in Core); missing host capability is
+  `unsupported`. Path-MTU discovery is an embedded RFC 8899-style UDP payload
+  search over a host-injected `PMTUProber`; the privileged ICMP raw-socket part
+  stays deferred. Multi-hop orchestration (provenance only), connection
+  migration, MPTCP and a script sandbox are deferred; see
+  [ROADMAP](docs/implementation/ROADMAP.md).
 
 ## Write your own adapter
 

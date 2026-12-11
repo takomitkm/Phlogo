@@ -106,6 +106,7 @@ type Scheduler struct {
 	maxResults     int
 	guard          *security.Guard
 	budget         *measurement.Budget
+	power          *powerController
 
 	mu       sync.Mutex
 	perKey   map[string]chan struct{}
@@ -176,6 +177,7 @@ func NewWithOptions(executor *measurement.Executor, eng engine.Engine, opts Opti
 		cancel:         map[string]context.CancelFunc{},
 		periodic:       map[string]context.CancelFunc{},
 		triggers:       map[string]chan struct{}{},
+		power:          newPowerController(DefaultPowerConfig()),
 		now:            func() time.Time { return time.Now().UTC() },
 	}
 	s.demand.Store(true)
@@ -203,7 +205,111 @@ func (s *Scheduler) WithBudget(budget *measurement.Budget) *Scheduler {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.budget = budget
+	if budget != nil {
+		budget.SetScale(s.powerPolicyLocked().BudgetScale)
+	}
 	return s
+}
+
+// WithPowerConfig enables host-reported power profiles. The default config keeps
+// the feature disabled, so existing behavior is unchanged unless a caller opts in.
+func (s *Scheduler) WithPowerConfig(cfg PowerConfig) *Scheduler {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.power = newPowerController(cfg)
+	if s.budget != nil {
+		s.budget.SetScale(s.powerPolicyLocked().BudgetScale)
+	}
+	return s
+}
+
+// UpdatePowerState applies one host-reported power snapshot. It returns an error
+// only for malformed input; unknown or stale input keeps the current profile.
+func (s *Scheduler) UpdatePowerState(state engine.PowerState) error {
+	if err := state.Validate(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	power := s.power
+	s.mu.Unlock()
+	profile, _, _ := power.Update(state, s.now())
+	if s.budget != nil {
+		s.budget.SetScale(PowerPolicyFor(profile).BudgetScale)
+	}
+	return nil
+}
+
+// PowerProfile returns the currently applied profile.
+func (s *Scheduler) PowerProfile() PowerProfile {
+	s.mu.Lock()
+	power := s.power
+	s.mu.Unlock()
+	return power.Profile()
+}
+
+// powerPolicyLocked returns the current policy; the caller holds s.mu.
+func (s *Scheduler) powerPolicyLocked() PowerPolicy {
+	if s.power == nil {
+		return PowerPolicyFor(PowerProfileNormal)
+	}
+	return s.power.Policy()
+}
+
+func (s *Scheduler) powerPolicy() PowerPolicy {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.powerPolicyLocked()
+}
+
+// effectiveInterval applies the active power profile to a periodic interval.
+func (s *Scheduler) effectiveInterval(spec PeriodicSpec) time.Duration {
+	policy := s.powerPolicy()
+	interval := time.Duration(float64(spec.Interval) * policy.IntervalMultiplier)
+	if interval < spec.MinInterval {
+		interval = spec.MinInterval
+	}
+	if spec.MaxInterval > 0 && interval > spec.MaxInterval {
+		interval = spec.MaxInterval
+	}
+	return interval
+}
+
+// scaleSizeParams tightens byte-size parameters for low-power/metered profiles.
+// It never increases a caller's value.
+func scaleSizeParams(params map[string]any, scale float64) map[string]any {
+	if len(params) == 0 || scale >= 1 {
+		return params
+	}
+	if scale < 0 {
+		scale = 0
+	}
+	out := make(map[string]any, len(params))
+	for k, v := range params {
+		out[k] = v
+	}
+	for _, key := range []string{"max_bytes", "upload_bytes"} {
+		switch value := out[key].(type) {
+		case int:
+			if scaled := int(float64(value) * scale); scaled >= 1 {
+				out[key] = scaled
+			} else {
+				out[key] = 1
+			}
+		case int64:
+			if scaled := int64(float64(value) * scale); scaled >= 1 {
+				out[key] = scaled
+			} else {
+				out[key] = int64(1)
+			}
+		case float64:
+			if scaled := value * scale; scaled >= 1 {
+				out[key] = scaled
+			} else {
+				out[key] = float64(1)
+			}
+		}
+	}
+	return out
 }
 
 // SetDemand marks whether real business demand exists. Without demand, idle
@@ -299,6 +405,10 @@ func (s *Scheduler) submit(ctx context.Context, job Job, nodeSnapshot domain.Cat
 func (s *Scheduler) run(ctx context.Context, job Job, nodeSnapshot domain.CatalogSnapshot, pathSnapshot domain.PathSnapshot) {
 	if job.Cost != "" && job.Cost != CostLight && job.Cost != CostHeavy {
 		s.finish(job.ID, Result{JobID: job.ID, Status: StatusFailed, Err: "invalid cost class"})
+		return
+	}
+	if job.Cost == CostHeavy && !s.powerPolicy().AllowHeavy {
+		s.finish(job.ID, Result{JobID: job.ID, Status: StatusCanceled, Err: "power profile " + string(s.PowerProfile()) + " does not allow heavy probes"})
 		return
 	}
 	if job.Cost == CostHeavy {
@@ -398,7 +508,7 @@ func (s *Scheduler) buildRequest(job Job, nodeSnapshot domain.CatalogSnapshot, p
 	}
 	req := measurement.Request{
 		NodeID: string(job.NodeID), Generation: job.Generation, Matrices: matrices,
-		Params: job.Params, Guard: s.guard, Budget: s.budget,
+		Params: scaleSizeParams(job.Params, s.powerPolicy().BudgetScale), Guard: s.guard, Budget: s.budget,
 		Observer: "local",
 	}
 	s.mu.Lock()
@@ -435,7 +545,21 @@ func (s *Scheduler) buildRequest(job Job, nodeSnapshot domain.CatalogSnapshot, p
 				return packet.DialPathPacket(ctx, id, network, address)
 			}
 		}
-		if req.DialStreamAddr == nil && req.DialPacketAddr == nil {
+		if quic, ok := eng.(engine.PathQUICDialer); ok {
+			id := path.ID
+			req.DialQUIC = func(ctx context.Context, probe engine.QUICProbeRequest) (engine.QUICHandshakeResult, error) {
+				probe.PathID = id
+				return quic.DialPathQUIC(ctx, probe)
+			}
+		}
+		if pmtu, ok := eng.(engine.PMTUProber); ok {
+			id := path.ID
+			req.DialPMTU = func(ctx context.Context, probe engine.PMTUProbeRequest) (engine.PMTUProbeResult, error) {
+				probe.PathID = id
+				return pmtu.ProbePMTU(ctx, probe)
+			}
+		}
+		if req.DialStreamAddr == nil && req.DialPacketAddr == nil && req.DialQUIC == nil && req.DialPMTU == nil {
 			return req, engine.ErrCapabilityUnsupported
 		}
 		return req, nil
@@ -479,6 +603,15 @@ func pathCapabilities(path domain.PathInstance, eng engine.Engine) map[string]bo
 	}
 	if path.Capability("passive_telemetry") {
 		caps["passive_telemetry"] = true
+	}
+	if _, ok := eng.(engine.PathQUICDialer); ok {
+		caps["quic_probe"] = true
+	}
+	if _, ok := eng.(engine.PMTUProber); ok {
+		caps["pmtu"] = true
+	}
+	if eng != nil && eng.Capabilities().Has(engine.CapMultiHop) {
+		caps["multi_hop"] = true
 	}
 	return caps
 }

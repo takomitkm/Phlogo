@@ -24,7 +24,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Build phlogo-e2e (linux + windows)
+      - name: Build phlogo-e2e, agent and feature test binaries (linux + windows)
         shell: bash
         run: |
           set -euo pipefail
@@ -41,6 +41,18 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
             go build -trimpath -ldflags "-s -w -X main.toolVersion=${GITHUB_SHA}" \
             -o dist/phlogognosis-agent-windows-amd64.exe ./cmd/phlogognosis-agent
+          # Feature deployment test binaries. They skip unless the environment
+          # variables (PHLOGO_STUN_V6 / PHLOGO_PMTU_TARGET) are set.
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go test -c -tags ipv6 -o dist/stun-ipv6-linux.test ./testing/stun
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go test -c -tags ipv6 -o dist/stun-ipv6-windows.test.exe ./testing/stun
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go test -c -tags multihop -o dist/multihop-linux.test ./testing/multihop
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 \
+            go test -c -tags multihop -o dist/multihop-windows.test.exe ./testing/multihop
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go test -c -tags pmtu -o dist/pmtu-linux.test ./testing/pmtu
       - name: Download Mihomo (linux + windows)
         shell: bash
         run: |

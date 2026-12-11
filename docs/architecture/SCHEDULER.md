@@ -49,6 +49,14 @@ job ID, so results/progress are overwritten rather than accumulating.
 - **Idle suspension**: while no demand is reported for `IdleTimeout`, ticks are
   skipped. `SetDemand(true)` resumes immediately.
 - **Manual trigger**: `Trigger(jobID)` bypasses lazy/idle gates for one tick.
+- **Power profiles** (`scheduler/power.go`): an opt-in, host-reported mode. The
+  host supplies `engine.PowerState`; Core derives `normal`, `metered`, `low_power`,
+  `critical` or `offline`. Escalation to `critical`/`offline` applies immediately;
+  other changes require `Confirmations` consecutive reports. Profiles multiply the
+  periodic interval and the lazy-probing fresh window, gate heavy probes, and
+  tighten (never raise) the byte budget through `Budget.SetScale`. The default
+  config is disabled, so existing behavior is unchanged. Unknown, stale or partial
+  state keeps the current profile instead of assuming a healthy battery.
 - The loop runs synchronously per tick, so overlapping duplicate runs cannot occur.
 
 ## Persistence

@@ -22,6 +22,7 @@ type Config struct {
 	Security  SecurityConfig  `json:"security"`
 	Budget    BudgetConfig    `json:"budget"`
 	Decision  DecisionConfig  `json:"decision"`
+	Power     PowerConfig     `json:"power"`
 }
 
 type StorageConfig struct {
@@ -106,6 +107,16 @@ type DecisionConfig struct {
 	DecisionTTLSeconds       int     `json:"decision_ttl_seconds"`
 }
 
+// PowerConfig controls the host-reported low-power profile. It is disabled by
+// default; when disabled the scheduler behaves exactly as before the feature.
+type PowerConfig struct {
+	Enabled                bool `json:"enabled"`
+	MaxAgeSeconds          int  `json:"max_age_seconds"`
+	LowBatteryPercent      int  `json:"low_battery_percent"`
+	CriticalBatteryPercent int  `json:"critical_battery_percent"`
+	Confirmations          int  `json:"confirmations"`
+}
+
 // Default returns production-safe defaults. History retention is conservative
 // (90 days) rather than aggressive; zero still disables pruning entirely.
 func Default() Config {
@@ -136,6 +147,10 @@ func Default() Config {
 			MinConfidence: 0.3, SwitchMargin: 0.15, MinDwellSeconds: 30, CooldownSeconds: 30,
 			Confirmations: 2, FailureThreshold: 3, RecoveryThreshold: 2, ExplorationLimit: 1,
 			MaxObservationAgeSeconds: 180, TopN: 3, DecisionTTLSeconds: 60,
+		},
+		Power: PowerConfig{
+			Enabled: false, MaxAgeSeconds: 300, LowBatteryPercent: 20,
+			CriticalBatteryPercent: 5, Confirmations: 3,
 		},
 	}
 }
@@ -199,6 +214,21 @@ func (c Config) Validate() error {
 	}
 	if c.Decision.MaxObservationAgeSeconds < 0 || c.Decision.MinDwellSeconds < 0 || c.Decision.CooldownSeconds < 0 {
 		return errors.New("config: decision durations must be non-negative")
+	}
+	if c.Power.Enabled {
+		if c.Power.MaxAgeSeconds < 1 {
+			return errors.New("config: power.max_age_seconds must be >= 1 when enabled")
+		}
+		if c.Power.LowBatteryPercent < 0 || c.Power.LowBatteryPercent > 100 ||
+			c.Power.CriticalBatteryPercent < 0 || c.Power.CriticalBatteryPercent > 100 {
+			return errors.New("config: power battery thresholds must be within [0,100]")
+		}
+		if c.Power.CriticalBatteryPercent > c.Power.LowBatteryPercent {
+			return errors.New("config: power.critical_battery_percent must not exceed low_battery_percent")
+		}
+		if c.Power.Confirmations < 1 {
+			return errors.New("config: power.confirmations must be >= 1 when enabled")
+		}
 	}
 	return c.Security.Policy().Validate()
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/takomitkm/PhlogoGnosis/domain"
+	"github.com/takomitkm/PhlogoGnosis/engine"
 	"github.com/takomitkm/PhlogoGnosis/security"
 )
 
@@ -49,6 +50,8 @@ type Request struct {
 	DialNetwork    func(context.Context, string) (netConn, error)
 	DialStreamAddr func(context.Context, string, string) (netConn, error)
 	DialPacketAddr func(context.Context, string, string) (packetConn, error)
+	DialQUIC       func(context.Context, engine.QUICProbeRequest) (engine.QUICHandshakeResult, error)
+	DialPMTU       func(context.Context, engine.PMTUProbeRequest) (engine.PMTUProbeResult, error)
 }
 
 // RunResult is a full node/path measurement pass.
@@ -333,6 +336,7 @@ func requestInput(req Request, prov domain.Provenance) MacroInput {
 		Endpoint: fmt.Sprint(req.Params["endpoint"]), Params: req.Params,
 		DialStream: req.DialStream, DialPacket: req.DialPacket, DialNetwork: req.DialNetwork,
 		DialStreamAddr: req.DialStreamAddr, DialPacketAddr: req.DialPacketAddr,
+		DialQUIC: req.DialQUIC, DialPMTU: req.DialPMTU,
 		Guard: req.Guard, Budget: req.Budget, Provenance: prov,
 	}
 }

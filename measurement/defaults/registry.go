@@ -6,6 +6,8 @@ import (
 
 	"github.com/takomitkm/PhlogoGnosis/measurement"
 	"github.com/takomitkm/PhlogoGnosis/measurement/netmacro"
+	"github.com/takomitkm/PhlogoGnosis/measurement/pmtu"
+	"github.com/takomitkm/PhlogoGnosis/measurement/quicprobe"
 	"github.com/takomitkm/PhlogoGnosis/measurement/scriptmacro"
 )
 
@@ -20,6 +22,8 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		netmacro.UDPBurstMacro{},
 		netmacro.GeoIPMacro{Lookup: geoLookup},
 		netmacro.IPStackMacro{},
+		quicprobe.Macro{},
+		pmtu.Macro{},
 		scriptmacro.Runner{},
 	} {
 		if err := r.RegisterMacro(macro); err != nil {
@@ -76,6 +80,8 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "STUN_FILTERING_BEHAVIOR", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.filtering_behavior", Description: "RFC 5780 NAT filtering behavior"},
 		{ID: "STUN_NAT_TYPE", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_type", Description: "NAT type; unknown when conditions are insufficient"},
 		{ID: "STUN_NAT_UNKNOWN_REASON", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.nat_unknown_reason", Description: "Why the NAT type could not be determined"},
+		{ID: "STUN_IP_FAMILY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.ip_family", Description: "Address family of the STUN mapped address"},
+		{ID: "STUN_IPV6_NAT_CLASS", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "udp_packet", OutputKey: "stun.ipv6_nat_class", Description: "IPv6 NAT class (no_nat / nat66 / unknown); unknown without an alternate endpoint"},
 		{ID: "GEOIP_COUNTRY", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.country", Description: "GeoIP country"},
 		{ID: "GEOIP_ISP", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.isp", Description: "GeoIP ISP"},
 		{ID: "GEOIP_ASN", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "geoip", OutputKey: "geoip.asn", Description: "GeoIP ASN"},
@@ -89,6 +95,17 @@ func New(geoLookup func(context.Context, string) (netmacro.GeoInfo, error)) (*me
 		{ID: "IPSTACK_IPV4", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.ipv4", Description: "IPv4 reachability"},
 		{ID: "IPSTACK_IPV6", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.ipv6", Description: "IPv6 reachability"},
 		{ID: "IPSTACK_PREFER_IPV6", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "ip_stack", OutputKey: "ipstack.prefer_ipv6", Description: "IPv6-only preference"},
+		{ID: "QUIC_HANDSHAKE_OK", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "quic_probe", OutputKey: "quic.handshake_ok", RequiredCapability: "quic_probe", Description: "QUIC handshake completed via the host dialer"},
+		{ID: "QUIC_HANDSHAKE_MS", Version: "1", Unit: "ms", Kind: measurement.ValueKindFloat, MacroID: "quic_probe", OutputKey: "quic.handshake_ms", RequiredCapability: "quic_probe", Description: "QUIC handshake duration reported by the host"},
+		{ID: "QUIC_ZERO_RTT", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "quic_probe", OutputKey: "quic.zero_rtt", RequiredCapability: "quic_probe", Description: "Whether 0-RTT was used"},
+		{ID: "QUIC_VERSION", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "quic_probe", OutputKey: "quic.version", RequiredCapability: "quic_probe", Description: "Negotiated QUIC version"},
+		{ID: "QUIC_RETRY", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "quic_probe", OutputKey: "quic.retry", RequiredCapability: "quic_probe", Description: "Whether a Retry packet was observed"},
+		{ID: "QUIC_FAILURE_KIND", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "quic_probe", OutputKey: "quic.failure_kind", RequiredCapability: "quic_probe", Description: "QUIC failure classification (blocked/timeout/certificate/version/other)"},
+		{ID: "PMTU_ESTIMATED", Version: "1", Unit: "bytes", Kind: measurement.ValueKindFloat, MacroID: "pmtu_probe", OutputKey: "pmtu.estimated_bytes", RequiredCapability: "pmtu", Description: "Estimated path MTU (payload + IP/UDP overhead)"},
+		{ID: "PMTU_PAYLOAD", Version: "1", Unit: "bytes", Kind: measurement.ValueKindFloat, MacroID: "pmtu_probe", OutputKey: "pmtu.payload_bytes", RequiredCapability: "pmtu", Description: "Largest confirmed UDP payload"},
+		{ID: "PMTU_AT_LEAST_MAX", Version: "1", Unit: "bool", Kind: measurement.ValueKindBool, MacroID: "pmtu_probe", OutputKey: "pmtu.at_least_max", RequiredCapability: "pmtu", Description: "Maximum configured payload was delivered; estimate is a lower bound"},
+		{ID: "PMTU_ROUNDS", Version: "1", Unit: "count", Kind: measurement.ValueKindFloat, MacroID: "pmtu_probe", OutputKey: "pmtu.rounds", RequiredCapability: "pmtu", Description: "Number of probes used by the search"},
+		{ID: "PMTU_UNKNOWN_REASON", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "pmtu_probe", OutputKey: "pmtu.unknown_reason", RequiredCapability: "pmtu", Description: "Why the PMTU is unknown (filtered/black hole/invalid)"},
 		{ID: "SCRIPT_RESULT", Version: "1", Unit: "text", Kind: measurement.ValueKindString, MacroID: "script_measure", OutputKey: "script.result", Description: "Custom script result"},
 	}
 	for i := range matrices {

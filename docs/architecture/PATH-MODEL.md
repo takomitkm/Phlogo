@@ -86,9 +86,20 @@ means the snapshot does not expire by time.
 ## Multi-hop
 
 Multi-hop is **modelled, not orchestrated**. The hop roles and identity rules above
-allow a future multi-hop adapter to describe a chain, but this version does not
-schedule per-hop probing, chain health or failover. Multi-hop orchestration is
-`DEFER` (`docs/implementation/ROADMAP.md`).
+allow a multi-hop host to describe a chain; this version adds:
+
+- `domain.ComputeChainIdentity` / `PathInstance.ChainIdentity`: a stable hash over
+  the ordered role+hop-identity pairs, independent of display names and external
+  references;
+- `domain.Provenance` fields `ChainID`, `HopLevel` (`per_hop`/`chain`), `HopIndex`,
+  `HopIdentity`, `HopRole`, with validation that keeps per-hop and chain-level
+  samples distinct;
+- `engine.CapMultiHop` for hosts that expose a chain-level view.
+
+The library still does **not** dial a chain, schedule per-hop probing, fail over
+or reroute; the host owns all chain dialing and connection lifecycle. The
+repository-internal chain test uses a fake dialer only (`testing/multihop`, build
+tag `multihop`); it is not a real-network validation.
 
 ## Node vs Path
 

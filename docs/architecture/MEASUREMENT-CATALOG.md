@@ -57,6 +57,21 @@ a single upload window bucket.
 | `STUN_FILTERING_BEHAVIOR` | text | RFC 5780 filtering behavior or `unknown` |
 | `STUN_NAT_TYPE` | text | NAT type only when determinable |
 | `STUN_NAT_UNKNOWN_REASON` | text | Why the type is unknown |
+| `STUN_IP_FAMILY` | text | Address family of the mapped address (`ipv4`/`ipv6`) |
+| `STUN_IPV6_NAT_CLASS` | text | IPv6 class `no_nat`/`nat66`/`unknown`; unknown without an alternate endpoint |
+
+## QUIC handshake — `quic_probe` (host-injected)
+
+Requires `engine.PathQUICDialer`; missing capability means `unsupported`. Core
+does not link a QUIC library. `QUIC_HANDSHAKE_OK` (bool), `QUIC_HANDSHAKE_MS`
+(ms), `QUIC_ZERO_RTT` (bool), `QUIC_VERSION` (text), `QUIC_RETRY` (bool),
+`QUIC_FAILURE_KIND` (text: blocked/timeout/certificate/version/other).
+
+## PMTU — `pmtu_probe` (host-injected)
+
+Requires `engine.PMTUProber`; RFC 8899-style UDP payload search. `PMTU_ESTIMATED`
+(bytes), `PMTU_PAYLOAD` (bytes), `PMTU_AT_LEAST_MAX` (bool), `PMTU_ROUNDS`
+(count), `PMTU_UNKNOWN_REASON` (text). Filtered/silent paths are `unknown`.
 
 ## GeoIP — `geoip`
 

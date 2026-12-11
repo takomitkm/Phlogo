@@ -139,6 +139,9 @@ type DecisionConfig struct {
 	TopN              int
 	DecisionTTL       time.Duration
 	Now               func() time.Time
+	// Pareto optionally pre-filters dominated candidates before lexicographic
+	// ranking. Nil or Enabled=false leaves the original pipeline untouched.
+	Pareto *ParetoConfig
 }
 
 // DefaultDecisionConfig returns conservative defaults: relative hysteresis,
@@ -283,6 +286,11 @@ func (e *DecisionEngine) Decide(targetID string, workload domain.Workload, gener
 	}
 	sortEvaluated(eligible, policy.RankKeys)
 	sortEvaluated(exploration, policy.RankKeys)
+	if e.cfg.Pareto != nil && e.cfg.Pareto.Enabled && e.cfg.Pareto.Validate() == nil && len(eligible) > 1 {
+		kept, dominated := paretoFilter(eligible, e.cfg.Pareto.Metrics)
+		eligible = kept
+		excluded = append(excluded, dominated...)
+	}
 	sort.Slice(excluded, func(i, j int) bool { return excluded[i].PathID < excluded[j].PathID })
 	for m := range missingSet {
 		rec.MissingMetrics = append(rec.MissingMetrics, m)

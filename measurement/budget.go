@@ -20,6 +20,7 @@ type Budget struct {
 	start    time.Time
 	global   int64
 	perPath  int64
+	scale    float64
 	used     int64
 	byPath   map[string]int64
 	rejected int64
@@ -37,8 +38,44 @@ func NewBudget(globalBytes, perPathBytes int64, window time.Duration) *Budget {
 		start:   time.Now().UTC(),
 		global:  globalBytes,
 		perPath: perPathBytes,
+		scale:   1,
 		byPath:  map[string]int64{},
 	}
+}
+
+// SetScale tightens (scale < 1) or restores (scale >= 1) the effective limits.
+// It only ever reduces the configured hard limit; a profile can never raise it.
+func (b *Budget) SetScale(scale float64) {
+	if b == nil {
+		return
+	}
+	if scale <= 0 || scale > 1 {
+		scale = 1
+	}
+	b.mu.Lock()
+	b.scale = scale
+	b.mu.Unlock()
+}
+
+func (b *Budget) effectiveLimitsLocked() (int64, int64) {
+	scale := b.scale
+	if scale <= 0 || scale > 1 {
+		scale = 1
+	}
+	global, perPath := b.global, b.perPath
+	if global > 0 {
+		global = int64(float64(global) * scale)
+		if global < 1 {
+			global = 1
+		}
+	}
+	if perPath > 0 {
+		perPath = int64(float64(perPath) * scale)
+		if perPath < 1 {
+			perPath = 1
+		}
+	}
+	return global, perPath
 }
 
 // Acquire reserves n bytes for a path. It returns ErrBudgetExhausted when the
@@ -50,13 +87,14 @@ func (b *Budget) Acquire(pathID string, n int64) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.resetLocked(b.now())
-	if b.global > 0 && b.used+n > b.global {
+	global, perPath := b.effectiveLimitsLocked()
+	if global > 0 && b.used+n > global {
 		b.rejected++
-		return fmt.Errorf("%w: global used=%d requested=%d limit=%d", ErrBudgetExhausted, b.used, n, b.global)
+		return fmt.Errorf("%w: global used=%d requested=%d limit=%d", ErrBudgetExhausted, b.used, n, global)
 	}
-	if b.perPath > 0 && b.byPath[pathID]+n > b.perPath {
+	if perPath > 0 && b.byPath[pathID]+n > perPath {
 		b.rejected++
-		return fmt.Errorf("%w: path used=%d requested=%d limit=%d", ErrBudgetExhausted, b.byPath[pathID], n, b.perPath)
+		return fmt.Errorf("%w: path used=%d requested=%d limit=%d", ErrBudgetExhausted, b.byPath[pathID], n, perPath)
 	}
 	b.used += n
 	b.byPath[pathID] += n

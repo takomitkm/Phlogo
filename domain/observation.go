@@ -122,6 +122,18 @@ func (s MeasurementSource) Valid() bool {
 	return false
 }
 
+// HopLevel distinguishes per-hop samples from chain-level samples. An empty
+// value is the legacy single-hop/unspecified form and remains valid.
+type HopLevel string
+
+const (
+	HopLevelPerHop HopLevel = "per_hop"
+	HopLevelChain  HopLevel = "chain"
+)
+
+// Valid reports whether l is a known hop level.
+func (l HopLevel) Valid() bool { return l == HopLevelPerHop || l == HopLevelChain }
+
 // Provenance is the mandatory context of one observation. LocalAddress and
 // RemoteAddress are optional and must be redacted before user-facing output.
 type Provenance struct {
@@ -137,6 +149,14 @@ type Provenance struct {
 	LocalAddress     string
 	RemoteAddress    string
 	Scope            MeasurementScope
+	// Multi-hop fields. HopLevel empty keeps the legacy behavior. Per-hop samples
+	// must name the chain, hop index, hop identity and hop role; chain-level
+	// samples must not carry a hop identity.
+	ChainID     string
+	HopLevel    HopLevel
+	HopIndex    int
+	HopIdentity string
+	HopRole     HopRole
 }
 
 // Validate checks provenance invariants. End-to-end and application samples must
@@ -158,6 +178,35 @@ func (p Provenance) Validate() error {
 	}
 	if (p.Scope == ScopePathEndToEnd || p.Scope == ScopeApplication) && p.PathID == "" {
 		return errors.New("domain: end-to-end samples require a path id")
+	}
+	switch p.HopLevel {
+	case "":
+		// Legacy or unspecified: no hop-specific invariants.
+	case HopLevelPerHop:
+		if strings.TrimSpace(p.ChainID) == "" {
+			return errors.New("domain: per-hop provenance requires a chain id")
+		}
+		if p.HopIndex < 0 {
+			return errors.New("domain: per-hop provenance requires a non-negative hop index")
+		}
+		if strings.TrimSpace(p.HopIdentity) == "" {
+			return errors.New("domain: per-hop provenance requires a hop identity")
+		}
+		if !p.HopRole.Valid() {
+			return fmt.Errorf("domain: invalid hop role %q", p.HopRole)
+		}
+	case HopLevelChain:
+		if strings.TrimSpace(p.ChainID) == "" {
+			return errors.New("domain: chain-level provenance requires a chain id")
+		}
+		if p.HopIndex != -1 {
+			return errors.New("domain: chain-level provenance must use hop index -1")
+		}
+		if p.HopIdentity != "" {
+			return errors.New("domain: chain-level provenance must not carry a hop identity")
+		}
+	default:
+		return fmt.Errorf("domain: invalid hop level %q", p.HopLevel)
 	}
 	return nil
 }

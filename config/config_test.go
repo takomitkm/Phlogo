@@ -71,3 +71,30 @@ func TestInvalidBudgetAndDecisionRejected(t *testing.T) {
 		t.Fatal("heavy limit above global must fail")
 	}
 }
+
+func TestPowerConfigValidationAndDefaultOff(t *testing.T) {
+	cfg := Default()
+	if cfg.Power.Enabled {
+		t.Fatal("power profile must be disabled by default")
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default power config must validate: %v", err)
+	}
+	cfg.Power.Enabled = true
+	cfg.Power.CriticalBatteryPercent = cfg.Power.LowBatteryPercent + 1
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("critical battery above low threshold must fail")
+	}
+	cfg = Default()
+	cfg.Power.Enabled = true
+	cfg.Power.Confirmations = 0
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("enabled power profile requires at least one confirmation")
+	}
+	cfg = Default()
+	cfg.Power.Enabled = true
+	cfg.Power.MaxAgeSeconds = 0
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("enabled power profile requires a positive max age")
+	}
+}

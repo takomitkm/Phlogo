@@ -79,7 +79,11 @@ reported alongside the average.
 ### UDP / STUN / NAT (`udp_packet`) and UDP burst (`udp_burst`)
 
 - Real UDP request/response with RTT, response bytes and connectivity.
-- Optional STUN binding: parses XOR-MAPPED-ADDRESS and MAPPED-ADDRESS.
+- Optional STUN binding: parses XOR-MAPPED-ADDRESS and MAPPED-ADDRESS for IPv4
+  and IPv6. The result reports `stun.ip_family`; IPv6 probes additionally
+  report `stun.ipv6_nat_class` (`no_nat` / `nat66` / `unknown`). The class is
+  only derived when primary and alternate bindings both succeed and the local
+  source address is known; without an alternate endpoint it is `unknown`.
 - NAT classification (`stun_nat` mode): binding to a primary and alternate
   endpoint, mapping behavior from mapped addresses, filtering behavior from
   `CHANGE-REQUEST` responses, and a NAT type only when both mapping and filtering
@@ -93,6 +97,25 @@ reported alongside the average.
   probe, never a fabricated RTT.
 - UDP unreachable, UDP blocked, STUN unavailable and insufficient conditions are
   distinct states/reasons; none is reported as a NAT type.
+
+### QUIC handshake (`quic_probe`)
+
+Consumes `engine.PathQUICDialer`; Core never imports a QUIC library. The host
+reports a completed handshake with duration, 0-RTT use, version, Retry and wire
+bytes. A typed `engine.QUICProbeError` maps blocked/timeout/certificate/version
+failures to `failed` with the kind preserved in `quic.failure_kind`. A host that
+does not implement the dialer makes every QUIC matrix `unsupported`; the macro
+never fabricates a handshake. `stun.ip_family` style guesses are not used here.
+
+### PMTU (`pmtu_probe`)
+
+RFC 8899-style bounded search over `engine.PMTUProber`: probe the minimum and
+maximum payload with a host-supplied DF-capable datagram sender, use ICMP
+next-hop MTU when available, binary-search the largest delivered payload, and
+report `pmtu.estimated_bytes` / `pmtu.payload_bytes` / `pmtu.at_least_max` /
+`pmtu.rounds` / `pmtu.probe_method`. A filtered, silent or black-holed path is
+`unknown` with `pmtu.unknown_reason`; a missing prober is `unsupported`. Core does
+not open raw sockets, set kernel parameters or require root.
 
 ### GeoIP (`geoip`)
 
@@ -139,9 +162,13 @@ requirements. The catalog is documented in `MEASUREMENT-CATALOG.md`.
 ## Known limitations
 
 - DNS timing through a proxy path is not measured; the proxy resolves remotely; `dns` metrics are absent rather than fabricated.
-- QUIC handshake probing is not implemented (`DEFER`).
-- IPv6 STUN alternate-address classification is not implemented; IPv4 is.
+- QUIC handshake probing requires a host-injected `PathQUICDialer`; the embedded Core
+  ships no QUIC stack and no quic-go dependency.
+- IPv6 STUN alternate-endpoint classification is implemented for the offline
+  loopback/test matrix; a real IPv6 deployment requires an IPv6 STUN server pair
+  and is recorded as an operator-run check (`-tags ipv6`), not as a default test.
 - Upload per-second series has a single bucket by design.
 - Script is not a security sandbox.
+- ICMP raw-socket probing is deferred; only the UDP-payload PMTU search is embedded.
 - netem-based impairment tests are deferred in this environment; see
   `docs/implementation/TEST-STRATEGY.md`.
