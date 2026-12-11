@@ -48,7 +48,7 @@ jobs:
         run: go test -run '^$' -fuzz=FuzzComputeIdentity -fuzztime=3s ./domain
 
   tagged:
-    name: build-tag tests (multihop, ipv6, pmtu)
+    name: build-tag tests (multihop, ipv6, pmtu, mptcp)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

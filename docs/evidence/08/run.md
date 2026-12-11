@@ -17,7 +17,7 @@ ok  	github.com/takomitkm/PhlogoGnosis/testing/mptcp	0.029s
 ## 102（Debian 13）
 
 - 环境：kernel 6.12.111，`/proc/sys/net/mptcp/enabled=1`，`IPPROTO_MPTCP` socket 可用，`ss` 可用。
-- 待运行 Actions 构建的 `mptcp-linux.test`（见 `docs/evidence/user-tests-2026-12-11.md` 或本文件后续更新）。
+- 运行 Actions 构建的 `mptcp-linux.test`（提交 `dcf73d8`）：`TestMPTCPKernelSocket` PASS，`TestMPTCPNegotiation` PASS（loopback data path + `ss -M` 可见）。
 
 ## 结论
 

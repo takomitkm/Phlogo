@@ -26,5 +26,5 @@ ok  	github.com/takomitkm/PhlogoGnosis/testing/netem	4.487s
 ```
 
 - 结论：五个场景均在真实 `tc netem` 内核 qdisc 下通过；`loss-10` 观测 18.33%（>2%，会被 `online_game` 约束排除）。
-- 102（Debian 13）无 `tc`、无 sudo 密码：本地运行按设计 skip，记 `ENV-BLOCKED`（见 `env.md`）。
+- 102（Debian 13）无 `tc`、无 sudo 密码：本地运行按设计 skip（`euid=1000` + `tc` 缺失），记 `ENV-BLOCKED`（见 `env.md`）。
 - 默认 `go test ./...` 不编译本包；CI `Go verify` 不包含本 workflow，不阻塞普通 PR。
