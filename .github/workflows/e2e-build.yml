@@ -53,6 +53,10 @@ jobs:
             go test -c -tags multihop -o dist/multihop-windows.test.exe ./testing/multihop
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
             go test -c -tags pmtu -o dist/pmtu-linux.test ./testing/pmtu
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go test -c -tags netem -o dist/netem-linux.test ./testing/netem
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+            go test -c -tags mptcp -o dist/mptcp-linux.test ./testing/mptcp
       - name: Download Mihomo (linux + windows)
         shell: bash
         run: |
