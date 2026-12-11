@@ -92,6 +92,9 @@ final recommendation is applied to the live selection. See
 - **Production adapters exist for Mihomo, sing-box and Xray** in
   `adapters/mihomo`/`adapters/xray` + `cmd/phlogognosis-agent`; Core does not
   import any engine-specific dependency.
+- **The library requires no root, `CAP_NET_RAW`, netns, `tc`/netem or kernel
+  sysctl changes.** Privileged test tools live under `testing/` behind build tags
+  and are never required at runtime.
 - No proxy configuration parser, no MiaoSpeed WebSocket protocol, no admin API, no
   PostgreSQL/Redis/message queue, no shared daemon (the agents expose a loopback
   API only).

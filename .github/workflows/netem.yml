@@ -1,0 +1,41 @@
+name: Netem scenarios
+
+# Internal, non-blocking test workflow. It is not a required check and is not a
+# product capability. The tests require root/CAP_NET_ADMIN and tc/sch_netem; they
+# skip themselves when the runner lacks those capabilities.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'testing/netem/**'
+      - '.github/workflows/netem.yml'
+  pull_request:
+    paths:
+      - 'testing/netem/**'
+      - '.github/workflows/netem.yml'
+
+jobs:
+  netem:
+    name: netem kernel scenarios (optional)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: install iproute2
+        run: sudo apt-get update && sudo apt-get install -y iproute2
+      - name: run netem scenarios as root
+        shell: bash
+        run: |
+          set -o pipefail
+          sudo -E env "PATH=$PATH" go test -count=1 -tags netem -v ./testing/netem/... 2>&1 | tee netem-run.log
+      - name: upload netem log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: netem-run-log
+          path: netem-run.log
+          if-no-files-found: ignore
